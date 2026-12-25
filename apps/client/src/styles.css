@@ -926,3 +926,8 @@ button.mcard { cursor: pointer; transition: transform calc(.2s * var(--pace)), b
   .mtoast.coached.from-rival { left: 12px; top: 30%; }
 }
 .sheet.training-offer { max-width: 520px; padding: 22px 24px; border-radius: 20px; background: radial-gradient(120% 140% at 0% 0%, #3a2a5c, #1d1432 60%, #140d24); border: 1px solid rgba(180,154,230,.45); box-shadow: 0 30px 80px -20px #000; text-align: center; }
+
+.coach-audio { display: inline-flex; align-items: center; gap: 6px; }
+.coach-voice { min-width: 40px; min-height: 40px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(110,242,255,.35); background: rgba(110,242,255,.06);
+  color: #9fe9f2; font: inherit; font-size: .9em; letter-spacing: .06em; text-transform: none; cursor: pointer; display: inline-grid; place-items: center; }
+.coach-voice.on { background: rgba(110,242,255,.16); }

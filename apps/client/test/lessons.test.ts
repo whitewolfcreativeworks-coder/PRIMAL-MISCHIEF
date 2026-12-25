@@ -4,8 +4,15 @@ import { LAYER_LESSONS } from '../src/game/lessons2';
 import { MISCHIEF_LESSONS } from '../src/game/lessons3';
 import { TutorialRunner } from '../src/game/tutorial';
 import { CIVS } from '@pm/engine';
+import { NARRATION_KEYS } from '../src/narration-manifest';
+import { narrationKey } from '../src/narration-key';
 
 describe('Academy lessons', () => {
+  it('every lesson line has a recorded narration (re-run scripts/record-narration.py after changing lesson text)', () => {
+    const have = new Set(NARRATION_KEYS);
+    const missing = [...LESSONS, ...LAYER_LESSONS, ...MISCHIEF_LESSONS].flatMap((l) => l.steps.flatMap((s) => [s.text, s.hint]).filter((t): t is string => !!t && !have.has(narrationKey(t))));
+    expect(missing).toEqual([]);
+  });
   it('has a lesson for every civilization', () => {
     expect(LESSONS.map((l) => l.civ).sort()).toEqual(CIVS.map((c) => c.id).sort());
   });

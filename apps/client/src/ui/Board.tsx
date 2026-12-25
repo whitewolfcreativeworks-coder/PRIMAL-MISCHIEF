@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { CardArt, CivEmblem } from '../art/motifs';
 import { Skyline, skylineBackdrop } from '../art/skyline';
 import { isMuted, play, setMuted } from '../audio';
+import { isNarrationOn, narrate, narrationSupported, setNarration, stopNarration } from '../narration';
 import { LocalMatch, TutorialMatch, type AnyMatch } from '../game/match';
 import type { Highlight } from '../game/tutorial';
 import { HoloStage } from '../holo/HoloStage';
@@ -57,6 +58,14 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
   const holoBusy = useRef(false);
   useEffect(() => { if (match instanceof LocalMatch || match instanceof TutorialMatch) match.setGate(() => holoBusy.current || mischiefBusy.current); }, [match]);
   const coach = snap.coach;
+  // Lessons are read aloud: each step as it appears (not while the rival is moving).
+  const [narrationOn, setNarrationOn] = useState(isNarrationOn());
+  useEffect(() => {
+    if (!coach || coach.mode === 'wait') return;
+    const t = setTimeout(() => narrate(coach.step.text), 350);
+    return () => clearTimeout(t);
+  }, [coach?.lesson.id, coach?.index, coach?.mode === 'wait']); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => stopNarration(), []);
   const hl = (h: Highlight[] | undefined) => h ?? [];
   const glowHand = (cardId: string) => hl(coach?.step.highlight).some((h) => h.kind === 'hand' && h.cardId === cardId);
   const glowPiece = (kind: 'unit' | 'building', owner: 'me' | 'opp', cardId: string) => hl(coach?.step.highlight).some((h) => h.kind === kind && h.owner === owner && h.cardId === cardId);
@@ -82,6 +91,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
     setDraftCiv(Math.max(0, Math.min(need, Math.round((RULES.handSize / 2 - (P.hand.length - milInHand)) + (need - (RULES.handSize / 2 - milInHand) - (RULES.handSize / 2 - (P.hand.length - milInHand))) / 2))));
   }, [drafting, view?.turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { if (snap.error && snap.coach) narrate(snap.error); }, [snap.errorSeq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (snap.error) { setToast(snap.error); play('tap'); const t = setTimeout(() => setToast(null), 2600); return () => clearTimeout(t); } }, [snap.errorSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Presentation: engine events -> board animation and sound (the hologram theater handles the big moments).
@@ -317,7 +327,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
           <div className="bar-tools">
             {snap.online && <span className={`net ${snap.opponentConnected && snap.status === 'live' ? 'ok' : 'warn'}`} title="Connection">
               <Icon name="wifi" size={15} />{snap.status !== 'live' ? snap.status : snap.opponentConnected ? '' : 'opponent away'}</span>}
-            <button className="icon-btn" onClick={() => { setMuted(!muted); setMutedState(!muted); }} aria-label={muted ? 'Unmute' : 'Mute'}><Icon name={muted ? 'mute' : 'sound'} size={18} /></button>
+            <button className="icon-btn" onClick={() => { setMuted(!muted); setMutedState(!muted); if (!muted) stopNarration(); }} aria-label={muted ? 'Unmute' : 'Mute'}><Icon name={muted ? 'mute' : 'sound'} size={18} /></button>
             <button className="icon-btn" onClick={() => setShowLog(true)} aria-label="Chronicle"><Icon name="deck" size={18} /></button>
             <button className="icon-btn" onClick={() => setShowHelp(true)} aria-label="How to play"><Icon name="info" size={18} /></button>
             <button className="icon-btn" onClick={onExit} aria-label="Leave match"><Icon name="close" size={18} /></button>
@@ -504,7 +514,14 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
 
       {coach && match instanceof TutorialMatch && (
         <aside className={`coach mode-${coach.mode}`} aria-live="polite">
-          <div className="coach-head"><span>Academy · {coach.lesson.title}</span><b>{Math.min(coach.index + 1, coach.total)}/{coach.total}</b></div>
+          <div className="coach-head"><span>Academy · {coach.lesson.title}</span>
+            <span className="coach-audio">
+              {narrationSupported() && narrationOn && <button className="coach-voice" onClick={() => narrate(coach.step.text, true)} aria-label="Read this step again">Again</button>}
+              {narrationSupported() && <button className={`coach-voice ${narrationOn ? 'on' : ''}`} onClick={() => { const on = !narrationOn; setNarration(on); setNarrationOn(on); if (on) narrate(coach.step.text, true); }}
+                aria-label={narrationOn ? 'Turn narration off' : 'Turn narration on'} aria-pressed={narrationOn}><Icon name={narrationOn ? 'sound' : 'mute'} size={14} /></button>}
+              <b>{Math.min(coach.index + 1, coach.total)}/{coach.total}</b>
+            </span>
+          </div>
           <div className="coach-bar"><i style={{ width: `${(100 * (coach.index + 1)) / coach.total}%` }} /></div>
           <p>{coach.step.text}</p>
           <div className="coach-actions">

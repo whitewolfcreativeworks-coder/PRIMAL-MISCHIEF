@@ -3,7 +3,7 @@
 // Usage: node scripts/build-standalone.mjs [--fragment]
 //   --fragment  omit <!doctype>/<html>/<head>/<body> wrappers (for hosts that add their own)
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, cpSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const client = 'apps/client';
@@ -35,4 +35,9 @@ const html = fragment ? `${head}\n${body}\n`
 mkdirSync(out, { recursive: true });
 const file = join(out, fragment ? 'primal-mischief-fragment.html' : 'primal-mischief.html');
 writeFileSync(file, html);
+// Recorded lesson narration ships beside the page (served from ./narration/).
+if (existsSync(join(tmp, 'narration'))) {
+  rmSync(join(out, 'narration'), { recursive: true, force: true });
+  cpSync(join(tmp, 'narration'), join(out, 'narration'), { recursive: true });
+}
 console.log(`${file}: ${(html.length / 1024).toFixed(0)} KB`);
