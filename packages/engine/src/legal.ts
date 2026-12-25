@@ -34,7 +34,7 @@ export function readyAttackers(st: GameState, pid: PlayerId): string[] {
 
 /** Reactions the defender could legally play right now. */
 export function playableReactions(st: GameState, pid: PlayerId): string[] {
-  if (st.phase !== 'response' || !st.pending) return [];
+  if (st.phase !== 'response' || !st.pending || st.pending.kind === 'mischief') return [];
   const allowed = st.pending.kind === 'attack' ? ATTACK_REACTIONS : ACTION_REACTIONS;
   const p = st.players[pid];
   return p.hand.filter((c) => {
@@ -176,3 +176,17 @@ export function fallout(st: GameState, owner: PlayerId, uid: string): Fallout {
   return { stops, lines };
 }
 
+
+// ------------------------------------------------------------------ mischief
+
+/** Mischief cards `pid` may reveal right now (once per turn, in the main phase). */
+export function revealable(st: GameState, pid: PlayerId): string[] {
+  if (st.mode !== 'mischief' || !st.mischief || requireMainPhase(st, pid) !== null) return [];
+  if (st.mischief.revealedTurn === st.turn) return [];
+  return (st.players[pid].reserve ?? []).filter((c) => c.cardId !== '?').map((c) => c.uid);
+}
+
+/** True when `pid` must decide whether to cancel a revealed Mischief card (or avert an Ill Omen). */
+export function mischiefDecision(st: GameState, pid: PlayerId): boolean {
+  return st.phase === 'response' && st.pending?.kind === 'mischief' && st.pending.decider === pid;
+}

@@ -1,6 +1,6 @@
 import {
   actingPlayer, AI_ACTIONS_PER_TURN, applyAction, chooseAction, createGame, viewFor,
-  type Action, type ClientMsg, type CivId, type Difficulty, type GameEvent, type GameState, type PlayerId, type ServerMsg,
+  type Action, type ClientMsg, type CivId, type Difficulty, type GameEvent, type GameMode, type GameState, type PlayerId, type ServerMsg,
 } from '@pm/engine';
 
 import { TutorialRunner, type CoachState, type Lesson } from './tutorial';
@@ -46,6 +46,8 @@ export interface LocalSetup {
   ai: { name: string; civ: CivId };
   difficulty: Difficulty;
   pace: number; // 0 = instant, 1 = normal, 2 = slow
+  /** Rules variant: classic, or with the shared Mischief deck. */
+  mode?: GameMode;
 }
 
 export class LocalMatch extends Match {
@@ -59,7 +61,7 @@ export class LocalMatch extends Match {
     const r = createGame(setup.seed, [
       { name: setup.human.name, civ: setup.human.civ },
       { name: setup.ai.name, civ: setup.ai.civ },
-    ], humanFirst ? 0 : 1);
+    ], humanFirst ? 0 : 1, { mode: setup.mode ?? 'classic' });
     this.state = r.state;
     this.publish(r.events);
     this.scheduleAI();

@@ -20,6 +20,7 @@ const js = files.filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(a
 const fragment = process.argv.includes('--fragment');
 const touchIcon = `data:image/jpeg;base64,${readFileSync(join(client, 'public/icon-180.jpg')).toString('base64')}`;
 const head = `<title>Primal Mischief</title>
+<meta name="claude:search" content="A turn-based card game of ancient civilizations for iPad. Build a city on your riverbank, hide traps, send armies across the river and play Mischief event cards against a computer rival. A premium digital tabletop with holographic battle scenes, in the spirit of civilization card battlers.">
 <link rel="apple-touch-icon" href="${touchIcon}">
 <link rel="icon" href="${touchIcon}">
 <meta name="theme-color" content="#110d09">

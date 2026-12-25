@@ -20,9 +20,13 @@ export function viewFor(state: GameState, viewer: PlayerId | null): GameState {
     if (!canSee) p.hand = hide(p.hand, `h${p.id}-`);
     if (viewer !== p.id) {
       p.peek = null;
+      // Mischief cards: the rival sees only how many you hold.
+      if (p.reserve) p.reserve = hide(p.reserve, `r${p.id}-`);
       // Hidden traps: the rival learns how many, never which cards or where.
       p.traps = (p.traps ?? []).map((_, i) => ({ uid: `x${p.id}-${i}`, cardId: HIDDEN_CARD, at: HIDDEN_CARD }));
     }
   }
+  // The shared Mischief pile is face down, and sacrificed cards are thrown away unseen: only counts show.
+  if (v.mischief) v.mischief = { ...v.mischief, pile: hide(v.mischief.pile, 'mp-'), discard: hide(v.mischief.discard, 'md-') };
   return v;
 }

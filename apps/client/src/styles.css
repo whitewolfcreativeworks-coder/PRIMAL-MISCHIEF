@@ -780,3 +780,82 @@ button.chip { border: 0; font: inherit; color: inherit; cursor: pointer; min-hei
 .district .d-bonus { margin-top: 3px; color: var(--muted, #b9ab90); }
 .district .d-state { margin-top: 4px; font-weight: 700; color: #9fdca8; min-height: 1em; }
 .district.near .d-state { color: #f0c96a; }
+
+/* ================================================================ Mischief mode
+   Night-violet cards with a gold frame; the kind colour (--k) marks the ribbon and emblem. */
+.floater.tone-violet { color: #d9c8ff; }
+.mcard { position: relative; display: flex; flex-direction: column; align-items: center; border-radius: 10px; box-sizing: border-box; flex: none;
+  background: radial-gradient(120% 80% at 50% 0%, #3a2a5c 0%, #1d1432 55%, #120c20 100%);
+  border: 1px solid rgba(216,180,106,.55); box-shadow: inset 0 0 0 3px #120c20, inset 0 0 0 4px rgba(216,180,106,.35), 0 8px 22px -8px rgba(0,0,0,.8);
+  color: var(--ink); font: inherit; padding: 0; overflow: hidden; }
+button.mcard { cursor: pointer; transition: transform calc(.2s * var(--pace)), box-shadow .2s; }
+.mcard.size-xs { width: 26px; height: 36px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px #120c20, inset 0 0 0 2px rgba(216,180,106,.35); }
+.mcard.size-sm { width: 92px; height: 128px; font-size: 9px; }
+.mcard.size-md { width: 150px; height: 210px; font-size: 11px; }
+.mcard.size-lg { width: 210px; height: 294px; font-size: 14px; }
+.mface .m-kind { align-self: stretch; text-align: center; font-size: .78em; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; padding: .55em 0 .45em;
+  color: #120c20; background: linear-gradient(180deg, color-mix(in oklab, var(--k) 85%, white), var(--k)); }
+.mface .m-emblem { width: 46%; margin: 9% 0 4%; filter: drop-shadow(0 0 8px color-mix(in oklab, var(--k) 55%, transparent)); }
+.mface .m-name { font-family: var(--display); color: var(--gold-2); font-size: 1.32em; line-height: 1.05; text-align: center; padding: 0 .6em; text-shadow: 0 1px 0 #000; }
+.mface .m-text { font-size: .95em; line-height: 1.3; text-align: center; padding: .5em .8em 0; color: var(--ink); }
+.mface .m-flavor { margin-top: auto; padding: 0 .9em .9em; font-style: italic; font-size: .78em; line-height: 1.25; text-align: center; color: #a99bc4; }
+.mface.size-xs .m-kind, .mface.size-xs .m-name { display: none; }
+.mface.size-xs .m-emblem { width: 80%; margin: 18% 0 0; }
+.mface.size-sm .m-emblem { width: 40%; margin: 7% 0 3%; }
+.mface.selected { transform: translateY(-8px); box-shadow: 0 0 0 2px #ff9a84, 0 14px 30px -8px rgba(208,80,63,.7); }
+.mface.dim { opacity: .45; }
+.mback { justify-content: center; background: radial-gradient(circle at 50% 45%, #47306e 0%, #22163a 60%, #140d24 100%); }
+.mback .mback-sigil { width: 70%; }
+.mslot { background: rgba(255,255,255,.03); border: 1px dashed rgba(216,180,106,.25); box-shadow: none; }
+
+/* the tray in the river bar, and the rival's backs above their hand */
+.mtray { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border-radius: 999px; cursor: pointer;
+  background: rgba(26,18,44,.82); border: 1px solid rgba(180,154,230,.35); color: #d9c8ff; font: inherit; }
+.mtray-fan { display: inline-flex; gap: 3px; }
+.mtray-label { font-family: var(--display); letter-spacing: .08em; display: inline-flex; flex-direction: column; line-height: 1.05; font-size: .95em; }
+.mtray-label em { font-style: normal; font-family: inherit; font-size: .72em; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-2); }
+.mtray.ready { border-color: var(--gold); box-shadow: 0 0 18px -4px rgba(216,180,106,.7); animation: breathe calc(3s / max(var(--pace), .2)) ease-in-out infinite; }
+.mrival { position: absolute; right: 26px; top: 118px; z-index: 4; display: flex; gap: 3px; padding: 4px 6px; border-radius: 8px; background: rgba(20,13,34,.6); border: 1px solid rgba(180,154,230,.22); }
+
+/* your Mischief cards (sheet) */
+.mhand-row { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; margin: 14px 0; }
+.mhand-slot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.mhand-would { color: var(--gold-2); font-size: .88em; text-align: center; max-width: 210px; }
+.mhand-empty, .mhand-note { color: var(--ink-2); text-align: center; font-size: .92em; }
+.mhand-note { opacity: .8; }
+
+/* a revealed card waiting on a decision */
+.mprompt-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 50% 45%, rgba(40,24,70,.55), rgba(5,3,10,.82)); }
+.mprompt { width: min(560px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 18px; border-radius: 22px;
+  background: rgba(20,13,34,.92); border: 1px solid rgba(180,154,230,.35); box-shadow: 0 30px 80px -20px #000; }
+.mprompt.omen { border-color: rgba(208,80,63,.6); }
+.mprompt-head { font-family: var(--display); letter-spacing: .14em; text-transform: uppercase; color: #e2d4ff; font-size: 1.15em; text-align: center; }
+.mprompt.omen .mprompt-head { color: #ffb19c; }
+.mprompt-card { perspective: 900px; }
+.mprompt-card .mcard { animation: mflip calc(.6s * var(--pace)) cubic-bezier(.2,.9,.3,1.2) both; }
+.mprompt-targets { color: var(--gold-2); font-weight: 600; }
+.mprompt-ask, .mprompt-wait { color: var(--ink-2); text-align: center; margin: 0; }
+.mprompt-wait::after { content: '…'; animation: breathe 1.2s infinite; }
+.mprompt-pick { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding-top: 8px; }
+.mprompt-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+@keyframes mflip { 0% { transform: rotateY(90deg) scale(.85); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+
+/* what a card just did */
+.mflash { position: fixed; left: 50%; top: 50%; z-index: 55; display: flex; align-items: center; gap: 16px; padding: 14px 20px 14px 14px; border-radius: 18px; pointer-events: none;
+  transform: translate(-50%, -50%); background: rgba(20,13,34,.9); border: 1px solid rgba(180,154,230,.35); box-shadow: 0 24px 60px -16px #000;
+  animation: mflash calc(2.6s * max(var(--pace), .7)) ease-in-out both; max-width: calc(100vw - 32px); }
+.mflash.cancelled .mcard { filter: grayscale(.7) brightness(.7); }
+.mflash.cancelled .mcard::after { content: ''; position: absolute; inset: 46% -10%; height: 4px; background: #d0503f; transform: rotate(-28deg); box-shadow: 0 0 12px #d0503f; }
+.mflash-line { display: flex; flex-direction: column; gap: 6px; max-width: 260px; }
+.mflash-line b { font-family: var(--display); letter-spacing: .1em; text-transform: uppercase; color: #e2d4ff; }
+.mflash-line span { color: var(--ink); line-height: 1.35; }
+@keyframes mflash { 0% { opacity: 0; transform: translate(-50%, -46%) scale(.94); } 12%, 82% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -54%); } }
+
+.mode-note { color: var(--ink-2); font-size: .9em; text-align: center; margin: 6px auto 0; max-width: 640px; }
+@media (max-width: 700px) {
+  .mcard.size-lg { width: 170px; height: 238px; font-size: 12px; }
+  .mrival { top: 104px; right: 16px; }
+  .mflash { flex-direction: column; text-align: center; }
+}
+
+.edition-tag { margin: 0 0 4px; font-family: var(--display); letter-spacing: .16em; text-transform: uppercase; font-size: .8em; color: #d9c8ff; text-shadow: 0 0 14px rgba(180,154,230,.55); }

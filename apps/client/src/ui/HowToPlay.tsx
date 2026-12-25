@@ -57,6 +57,10 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
             <p>When attacked or targeted by a Hostile card, the defender may play one Reaction: ambush the crossing, retreat, turn the tide, offer a treaty, foil the plot, or mirror it back on its caster. One response per threat.</p>
           </section>
           <section>
+            <h4><Icon name="shadow" /> The Mischief deck (Mischief mode)</h4>
+            <p>Both players share a deck of 42 event cards. At the start of your turn you draw one, face down, and you may hold three; you see your own, your rival sees only how many. Once per turn, reveal one for free: windfalls for you, troubles for both banks, blows against whoever is ahead, help for whoever is behind. Your rival can cancel it by throwing away two of their own, and you can do the same to theirs. <b>Ill Omens</b> go off the moment you draw one; throw away two other cards to avert it. Hold three and you draw nothing, so no Omen can find you.</p>
+          </section>
+          <section>
             <h4><Icon name="trap" /> Hidden traps</h4>
             <p>On your turn, tap a card you don’t need and <b>Hide as a trap</b> under one of your buildings or your city (up to {RULES.trapsPerSpot} in one place). Your rival sees how many you hid, never what or where. If they attack or scheme against that spot before your next turn, every card there springs: soldiers burst out to fight, reactions fire for free, forts stand as walls, tactics snare the attackers, and Civilization cards brace the spot. Unsprung traps return to your deck. A wise attacker sends a cheap unit first to test the ground.</p>
           </section>

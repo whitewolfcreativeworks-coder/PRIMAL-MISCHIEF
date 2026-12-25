@@ -1,4 +1,4 @@
-import { CIVS, type CivId, type Difficulty } from '@pm/engine';
+import { CIVS, type CivId, type Difficulty, type GameMode } from '@pm/engine';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultServerUrl, LocalMatch, OnlineMatch, savedRoom, TutorialMatch, type AnyMatch } from './game/match';
 import { LESSONS } from './game/lessons';
@@ -27,7 +27,7 @@ export function App() {
   const [match, setMatch] = useState<AnyMatch | null>(null);
   const [help, setHelp] = useState(false);
   const [, force] = useState(0);
-  const lastLocal = useRef<{ aiCiv: CivId | 'random'; difficulty: Difficulty } | null>(null);
+  const lastLocal = useRef<{ aiCiv: CivId | 'random'; difficulty: Difficulty; mode: GameMode } | null>(null);
 
   useEffect(() => store('pm.name', name), [name]);
   useEffect(() => { if (civ) store('pm.civ', civ); }, [civ]);
@@ -40,14 +40,14 @@ export function App() {
 
   const ruler = name.trim() || 'Ruler';
 
-  function startLocal(opts: { aiCiv: CivId | 'random'; difficulty: Difficulty }) {
+  function startLocal(opts: { aiCiv: CivId | 'random'; difficulty: Difficulty; mode: GameMode }) {
     if (!civ) return;
     lastLocal.current = opts;
     const others = CIVS.filter((c) => c.id !== civ);
     const aiCiv = opts.aiCiv === 'random' ? others[Math.floor(Math.random() * others.length)].id : opts.aiCiv;
     match?.dispose();
     setMatch(new LocalMatch({
-      seed: Math.floor(Math.random() * 2 ** 31), difficulty: opts.difficulty, pace,
+      seed: Math.floor(Math.random() * 2 ** 31), difficulty: opts.difficulty, pace, mode: opts.mode,
       human: { name: ruler, civ },
       ai: { name: CIVS.find((c) => c.id === aiCiv)!.name.replace('Kingdom of ', ''), civ: aiCiv },
     }));

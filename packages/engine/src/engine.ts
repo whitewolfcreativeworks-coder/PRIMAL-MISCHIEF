@@ -1,11 +1,12 @@
 import { ageName, getCard, getCiv, progressNeeded, RULES } from './data';
 import { districtStatus, getDistrict } from './districts';
+import { getMischief, MISCHIEF_CARDS, MISCHIEF_RULES, pickTargets, type MischiefMetric } from './mischief';
 import { shuffleInPlace } from './rng';
 import { HIDDEN_CARD } from './view';
 import type {
   UnitFate, TrapInst, TrapReport, TrapRole, UnitRole,
   Action, Age, ApplyResult, AttackTarget, BuildingInst, CardDef, CardInst, CivId, Effect, Family, GameEvent,
-  GameState, Passive, PendingAction, PendingAttack, PlayerId, PlayerState, ReactionKind, Resource, UnitInst,
+  GameMode, GameState, Passive, PendingAction, PendingAttack, PendingMischief, PlayerId, PlayerState, ReactionKind, Resource, UnitInst,
 } from './types';
 import { RuleError } from './types';
 
@@ -20,8 +21,13 @@ import { RuleError } from './types';
 // ====================================================================== setup
 
 export interface PlayerSetup { name: string; civ: CivId }
+export interface GameOptions {
+  mode?: GameMode;
+  /** Keep the v0.8 comeback rules (rally, Momentum when a building falls) in Mischief mode. Classic always has them. */
+  comebacks?: boolean;
+}
 
-export function createGame(seed: number, setups: [PlayerSetup, PlayerSetup], firstPlayer?: PlayerId): ApplyResult {
+export function createGame(seed: number, setups: [PlayerSetup, PlayerSetup], firstPlayer?: PlayerId, opts: GameOptions = {}): ApplyResult {
   const st: GameState = {
     version: 2, seed, rng: seed >>> 0 || 1, turn: 0, active: 0, phase: 'draft', pending: null,
     players: [null as unknown as PlayerState, null as unknown as PlayerState],
@@ -33,16 +39,29 @@ export function createGame(seed: number, setups: [PlayerSetup, PlayerSetup], fir
       stability: RULES.startingStability, momentum: 0,
       piles: { civ: [], mil: [] }, discards: { civ: [], mil: [] }, hand: [],
       buildings: [], units: [], signatureUsed: false, handRevealedTo: false, peek: null, traps: [], stored: 0,
+      ...(opts.mode === 'mischief' ? { reserve: [] } : {}),
     };
     st.players[i] = p;
     for (const f of ['civ', 'mil'] as Family[]) {
       p.piles[f] = shuffleInPlace(st, getCiv(s.civ).decks[f][0].map((cardId) => ({ uid: newUid(st), cardId })));
     }
   });
+  if (opts.mode === 'mischief') {
+    // Shuffled after the civilization decks, so classic games keep their exact random sequence.
+    st.mode = 'mischief';
+    if (!opts.comebacks) st.noComebacks = true;
+    st.mischief = { pile: shuffleInPlace(st, MISCHIEF_CARDS.map((c) => ({ uid: newUid(st), cardId: c.id }))), discard: [], revealedTurn: -1 };
+  }
   const first: PlayerId = firstPlayer ?? (Math.floor(((st.rng >>> 0) % 1000) / 500) as PlayerId);
   // Going second: a small head start.
   st.players[other(first)].prosperity = 2;
   st.players[other(first)].momentum = 1;
+  // Mischief: the second player starts with one face-down Mischief card (the first draws theirs on turn one).
+  if (st.mischief) {
+    const second = st.players[other(first)];
+    const i = st.mischief.pile.findIndex((c) => getMischief(c.cardId).kind !== 'omen');
+    if (i >= 0) second.reserve = [st.mischief.pile.splice(i, 1)[0]];
+  }
   log(st, null, `${st.players[first].name} (${getCiv(st.players[first].civ).name}) moves first.`);
   const events: GameEvent[] = [];
   beginTurn(st, first, events);
@@ -348,7 +367,7 @@ function advanceAge(st: GameState, pid: PlayerId, events: GameEvent[]) {
   const tiers = getCiv(p.civ).decks;
   // Stronger cards join both decks; cards two Ages old retire.
   for (const f of ['civ', 'mil'] as Family[]) {
-    const keep = [...p.piles[f], ...p.discards[f]].filter((c) => getCard(c.cardId).age >= p.age - 1);
+    const keep = [...p.piles[f], ...p.discards[f]].filter((c) => c.cardId === HIDDEN_CARD || getCard(c.cardId).age >= p.age - 1); // face-down cards in a seat's own view stay
     const fresh = tiers[f][p.age - 1].map((cardId) => ({ uid: newUid(st), cardId }));
     p.piles[f] = shuffleInPlace(st, [...keep, ...fresh]);
     p.discards[f] = [];
@@ -392,7 +411,7 @@ function destroyBuilding(st: GameState, pid: PlayerId, uid: string, events: Game
   events.push({ type: 'buildingDestroyed', player: pid, uid, cardId: b.cardId, progressLost: lost });
   log(st, pid, `${card.name} of ${p.name} falls (-1 Stability${lost ? `, -${lost} Progress` : ''}).`);
   changeRes(st, pid, 'stability', -1, events);
-  changeRes(st, pid, 'momentum', RULES.momentumOnLoss, events); // the people rally
+  if (!st.noComebacks) changeRes(st, pid, 'momentum', RULES.momentumOnLoss, events); // the people rally
 }
 
 function damageBuilding(st: GameState, pid: PlayerId, uid: string, amount: number, events: GameEvent[]) {
@@ -465,7 +484,7 @@ function beginTurn(st: GameState, pid: PlayerId, events: GameEvent[]) {
   events.push({ type: 'income', player: pid, prosperity, growth: inc.growth, upkeep: eaten, food: L.food, foodSold: sold, hungry: L.hungry.length + hungry });
   // Rally: a civilization that has fallen well behind pulls together.
   const gap = totalProgress(opp) - totalProgress(p);
-  if (gap >= RULES.rallyGap) {
+  if (gap >= RULES.rallyGap && !st.noComebacks) {
     changeRes(st, pid, 'prosperity', RULES.rallyProsperity, events);
     events.push({ type: 'rally', player: pid, prosperity: RULES.rallyProsperity, gap });
     log(st, pid, `${p.name} is ${gap} Progress behind and rallies: +${RULES.rallyProsperity} Prosperity.`);
@@ -474,6 +493,102 @@ function beginTurn(st: GameState, pid: PlayerId, events: GameEvent[]) {
   if ((st.phase as string) === 'over') return; // growth may complete the Golden Age
   p.peek = trait(p) === 'scribes' ? { civ: topCard(p, 'civ'), mil: topCard(p, 'mil') } : null;
   checkVictory(st, events);
+  if ((st.phase as string) !== 'over' && st.mode === 'mischief') drawMischief(st, pid, events);
+}
+
+// ====================================================================== mischief
+
+/** Draw one Mischief card at the start of the turn (none at the cap). An Ill Omen goes off at once. */
+function drawMischief(st: GameState, pid: PlayerId, events: GameEvent[]) {
+  const M = st.mischief!;
+  const p = st.players[pid];
+  const reserve = (p.reserve ??= []);
+  if (reserve.length >= MISCHIEF_RULES.hold) return;
+  if (M.pile.length === 0) {
+    if (M.discard.length === 0) return;
+    M.pile = shuffleInPlace(st, M.discard.splice(0));
+  }
+  const c = M.pile.shift()!;
+  // In a seat's own view the pile is face down: treat an unknown card as an ordinary draw.
+  if (c.cardId === HIDDEN_CARD) { reserve.push(c); events.push({ type: 'mischiefDrawn', player: pid }); return; }
+  const def = getMischief(c.cardId);
+  if (def.kind !== 'omen') {
+    reserve.push(c);
+    events.push({ type: 'mischiefDrawn', player: pid });
+    return;
+  }
+  log(st, pid, `An Ill Omen falls on ${p.name}: ${def.name}.`);
+  openMischief(st, { kind: 'mischief', revealer: pid, card: c, decider: pid, targets: [pid], omen: true, resume: 'draft' }, events);
+}
+
+/** Who the card would hit, measured now (frozen at reveal). */
+export function mischiefTargets(st: GameState, cardId: string, revealer: PlayerId): PlayerId[] {
+  const measure = (pid: PlayerId, m: MischiefMetric): number => {
+    const p = st.players[pid];
+    switch (m) {
+      case 'farms': { const w = workingBuildings(p); return p.buildings.filter((b) => w.has(b.uid) && (getCard(b.cardId).tags ?? []).includes('farm')).length; }
+      case 'army': return p.units.reduce((s, u) => s + unitStr(p, u), 0);
+      case 'prosperity': return p.prosperity;
+      case 'stability': return p.stability;
+      case 'progress': return totalProgress(p);
+    }
+  };
+  return pickTargets(getMischief(cardId), revealer, measure);
+}
+
+/** Put a revealed card on the table: the decider may cancel it, or it resolves at once if they cannot. */
+function openMischief(st: GameState, pend: PendingMischief, events: GameEvent[]) {
+  events.push({ type: 'mischief', player: pend.revealer, cardId: pend.card.cardId, stage: 'revealed', targets: pend.targets, omen: pend.omen });
+  const canCancel = (st.players[pend.decider].reserve ?? []).length >= MISCHIEF_RULES.cancelCost;
+  if (!canCancel) { resolveMischief(st, pend, events); return; }
+  st.pending = pend;
+  st.phase = 'response';
+}
+
+function closeMischief(st: GameState, pend: PendingMischief) {
+  st.mischief!.discard.push(pend.card);
+  st.pending = null;
+  if (st.phase !== 'over') st.phase = pend.resume;
+}
+
+function resolveMischief(st: GameState, pend: PendingMischief, events: GameEvent[]) {
+  const def = getMischief(pend.card.cardId);
+  for (const pid of pend.targets) {
+    const p = st.players[pid];
+    for (const op of def.ops) {
+      if (st.phase === 'over') break;
+      switch (op.op) {
+        case 'res': changeRes(st, pid, op.res, op.amount, events); break;
+        case 'food': p.stored = Math.max(0, (p.stored ?? 0) + op.amount); break;
+        case 'toll': {
+          const amt = Math.min(op.amount, p.prosperity);
+          changeRes(st, pid, 'prosperity', -amt, events);
+          changeRes(st, other(pid), 'prosperity', amt, events);
+          break;
+        }
+        case 'wound': {
+          const order = [...p.units].sort((a, b) => unitStr(p, b) - unitStr(p, a)); // stable: ties keep board order
+          for (const u of order.slice(0, op.count)) damageUnit(st, pid, u, op.amount, events);
+          break;
+        }
+        case 'exhaust': {
+          const u = [...p.units].filter((x) => x.ready && !x.attacked).sort((a, b) => unitStr(p, b) - unitStr(p, a))[0];
+          if (u) u.ready = false;
+          break;
+        }
+        case 'rally': {
+          const u = [...p.units].filter((x) => x.attacked).sort((a, b) => unitStr(p, b) - unitStr(p, a))[0];
+          if (u) { u.attacked = false; u.ready = true; }
+          break;
+        }
+        case 'buff': for (const u of p.units) u.buff += op.amount; break;
+        case 'draw': drawFrom(st, pid, op.deck, 1); break;
+      }
+    }
+  }
+  events.push({ type: 'mischief', player: pend.revealer, cardId: def.id, stage: 'resolved', targets: pend.targets, omen: pend.omen });
+  log(st, pend.revealer, pend.targets.length ? `${def.name}: ${def.text}` : `${def.name} finds no one to touch (a tie).`);
+  closeMischief(st, pend);
 }
 
 function topCard(p: PlayerState, f: Family): string | null {
@@ -941,6 +1056,20 @@ export function applyAction(state: GameState, pid: PlayerId, action: Action): Ap
       log(st, pid, `${p.name} picks ${civ} Civilization and ${mil} Military card${civ + mil === 1 ? '' : 's'}${dis.length ? ` after discarding ${dis.length}` : ''}.`);
       break;
     }
+    case 'reveal': {
+      requireMain(st, pid);
+      if (st.mode !== 'mischief' || !st.mischief) throw new RuleError('There is no Mischief deck in this game.');
+      if (st.mischief.revealedTurn === st.turn) throw new RuleError('You have already revealed a Mischief card this turn.');
+      const p = st.players[pid];
+      const c = (p.reserve ?? []).find((x) => x.uid === action.uid);
+      if (!c) throw new RuleError('That Mischief card is not yours.');
+      p.reserve = (p.reserve ?? []).filter((x) => x.uid !== c.uid);
+      st.mischief.revealedTurn = st.turn;
+      const def = getMischief(c.cardId);
+      log(st, pid, `${p.name} reveals ${def.name}.`);
+      openMischief(st, { kind: 'mischief', revealer: pid, card: c, decider: other(pid), targets: mischiefTargets(st, c.cardId, pid), omen: false, resume: 'main' }, events);
+      break;
+    }
     case 'endTurn': {
       requireMain(st, pid);
       endTurn(st, events);
@@ -1027,6 +1156,24 @@ export function applyAction(state: GameState, pid: PlayerId, action: Action): Ap
     }
     case 'respond': {
       if (st.phase !== 'response' || !st.pending) throw new RuleError('There is nothing to respond to.');
+      if (st.pending.kind === 'mischief') {
+        const pend = st.pending;
+        if (pid !== pend.decider) throw new RuleError('It is not your decision.');
+        if (action.reactionUid || action.musterUid || (action.blockerUids ?? []).length) throw new RuleError('Only Mischief cards can answer Mischief.');
+        const cancel = [...new Set(action.cancelUids ?? [])];
+        if (cancel.length === 0) { resolveMischief(st, pend, events); break; }
+        const me = st.players[pid];
+        if (cancel.length !== MISCHIEF_RULES.cancelCost) throw new RuleError(`Cancelling costs exactly ${MISCHIEF_RULES.cancelCost} of your Mischief cards.`);
+        const reserve = me.reserve ?? [];
+        if (!cancel.every((u) => reserve.some((c) => c.uid === u))) throw new RuleError('You can only throw away your own Mischief cards.');
+        me.reserve = reserve.filter((c) => !cancel.includes(c.uid));
+        st.mischief!.discard.push(...reserve.filter((c) => cancel.includes(c.uid)));
+        const def = getMischief(pend.card.cardId);
+        events.push({ type: 'mischief', player: pend.revealer, cardId: def.id, stage: 'cancelled', targets: pend.targets, omen: pend.omen, by: pid });
+        log(st, pid, pend.omen ? `${me.name} averts the Ill Omen ${def.name}, throwing away two Mischief cards.` : `${me.name} throws away two Mischief cards and cancels ${def.name}!`);
+        closeMischief(st, pend);
+        break;
+      }
       const instigator = st.pending.kind === 'attack' ? st.pending.attacker : st.pending.caster;
       const defender = other(instigator);
       if (pid !== defender) throw new RuleError('Only the defender may respond.');
@@ -1099,6 +1246,9 @@ export function applyAction(state: GameState, pid: PlayerId, action: Action): Ap
 /** Who must act next: the active player (draft or main), or the defender during a response window. */
 export function actingPlayer(st: GameState): PlayerId | null {
   if (st.phase === 'over') return null;
-  if (st.phase === 'response' && st.pending) return other(st.pending.kind === 'attack' ? st.pending.attacker : st.pending.caster);
+  if (st.phase === 'response' && st.pending) {
+    if (st.pending.kind === 'mischief') return st.pending.decider;
+    return other(st.pending.kind === 'attack' ? st.pending.attacker : st.pending.caster);
+  }
   return st.active;
 }

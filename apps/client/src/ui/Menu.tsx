@@ -1,4 +1,4 @@
-import { cardPoolFor, CIVS, getCiv, type CivId, type Difficulty, type Family } from '@pm/engine';
+import { cardPoolFor, CIVS, getCiv, type CivId, type Difficulty, type Family, type GameMode } from '@pm/engine';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { CivEmblem } from '../art/motifs';
 import cover from '../assets/cover.webp';
@@ -22,6 +22,7 @@ export function Title({ onLocal, onOnline, onHelp, onAcademy, onTheater, resumab
       </div>
       <h1 className="visually-hidden">Primal Mischief</h1>
       <div className="title-side">
+      <p className="edition-tag">Mischief edition · experimental</p>
       <p className="tagline">Build civilizations. Dismantle theirs.</p>
       <label className="name-field">
         <span>Your name</span>
@@ -85,8 +86,9 @@ export function CivSelect({ title, chosen, onChoose, onBack, onDeck, children }:
 
 export function LocalSetup({ civ, setCiv, onBack, onStart, onDeck }: {
   civ: CivId | null; setCiv: (c: CivId) => void; onBack: () => void; onDeck: (c: CivId) => void;
-  onStart: (opts: { aiCiv: CivId | 'random'; difficulty: Difficulty }) => void;
+  onStart: (opts: { aiCiv: CivId | 'random'; difficulty: Difficulty; mode: GameMode }) => void;
 }) {
+  const [mode, setMode] = useState<GameMode>(() => { try { return (localStorage.getItem('pm.mode') as GameMode) || 'mischief'; } catch { return 'mischief'; } });
   const [aiCiv, setAiCiv] = useState<CivId | 'random'>('random');
   const [difficulty, setDifficulty] = useState<Difficulty>(() => { try { return (localStorage.getItem('pm.difficulty') as Difficulty) || 'normal'; } catch { return 'normal'; } });
   return (
@@ -104,7 +106,18 @@ export function LocalSetup({ civ, setCiv, onBack, onStart, onDeck }: {
               onClick={() => { setDifficulty(d); try { localStorage.setItem('pm.difficulty', d); } catch { /* storage unavailable */ } }}>{d}</button>
           ))}
         </div>
-        <button className="btn primary big" disabled={!civ} onClick={() => onStart({ aiCiv, difficulty })}>Begin</button>
+        <div className="seg mode-seg" role="radiogroup" aria-label="Rules">
+          {([['classic', 'Classic'], ['mischief', 'Mischief']] as [GameMode, string][]).map(([m, label]) => (
+            <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''}
+              onClick={() => { setMode(m); try { localStorage.setItem('pm.mode', m); } catch { /* storage unavailable */ } }}>{label}</button>
+          ))}
+        </div>
+        <button className="btn primary big" disabled={!civ} onClick={() => onStart({ aiCiv, difficulty, mode })}>Begin</button>
+      </div>
+      <p className="mode-note">{mode === 'mischief'
+        ? 'Mischief: a shared deck of 42 event cards. Draw one each turn, reveal one per turn, cancel your rival’s by throwing away two of yours. Beware Ill Omens.'
+        : 'Classic: the game without the Mischief deck.'}</p>
+      <div>
       </div>
     </CivSelect>
   );

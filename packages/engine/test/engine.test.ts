@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   actingPlayer, applyAction, chooseAction, CIVS, districtsFor, fallout, createGame, getCard, getCiv, HIDDEN_CARD, incomeOf, progressNeeded,
-  RuleError, RULES, validateData, viewFor, workingBuildings, cityLedger, type CivId, type GameState, type PlayerId,
+  RuleError, RULES, validateData, viewFor, workingBuildings, cityLedger, MISCHIEF_CARDS, type CivId, type GameState, type PlayerId,
 } from '../src/index';
 import { playOut } from './simulate';
 
@@ -606,4 +606,111 @@ describe('districts and fallout', () => {
     const end = applyAction(s2, 0, { type: 'endTurn' });
     expect(end.events.some((e) => e.type === 'rally' && e.player === 1)).toBe(true);
   });
+});
+
+// ---------------------------------------------------------------- mischief mode
+
+describe('Mischief deck', () => {
+  const mfresh = (seed = 42) => createGame(seed, [{ name: 'Ana', civ: 'kush' }, { name: 'Bo', civ: 'sumer' }], 0, { mode: 'mischief' }).state;
+  const total = (st: GameState) => st.mischief!.pile.length + st.mischief!.discard.length + st.players.reduce((s, p) => s + (p.reserve ?? []).length, 0)
+    + (st.pending?.kind === 'mischief' ? 1 : 0);
+  const toMain = (st: GameState) => { while (st.phase === 'response' && st.pending?.kind === 'mischief') st = applyAction(st, st.pending.decider, { type: 'respond', blockerUids: [] }).state; st.phase = 'main'; return st; };
+
+  it('has 42 unique cards: 12 boons, 8 omens, 12 global, 6 against the leader, 4 for the underdog', () => {
+    expect(new Set(MISCHIEF_CARDS.map((c) => c.id)).size).toBe(42);
+    const n = (k: string) => MISCHIEF_CARDS.filter((c) => c.kind === k).length;
+    expect([n('boon'), n('omen'), n('global'), n('leader'), n('underdog')]).toEqual([12, 8, 12, 6, 4]);
+  });
+
+  it('classic games have no Mischief deck and keep their old random sequence', () => {
+    const a = createGame(42, [{ name: 'Ana', civ: 'kush' }, { name: 'Bo', civ: 'sumer' }], 0).state;
+    expect(a.mischief).toBeUndefined();
+    expect(a.players[0].reserve).toBeUndefined();
+    expect(JSON.stringify(a.players[0].piles)).toEqual(JSON.stringify(mfresh().players[0].piles));
+  });
+
+  it('the first player draws one card at the start of their turn, and every card is always accounted for', () => {
+    const st = mfresh();
+    expect((st.players[0].reserve ?? []).length + (st.pending?.kind === 'mischief' ? 1 : 0) + st.mischief!.discard.length).toBe(1);
+    expect(total(st)).toBe(42);
+  });
+
+  it('holds at most three, reveals once per turn, and a reveal the rival cannot cancel resolves at once', () => {
+    let st = toMain(mfresh());
+    st.players[0].reserve = [{ uid: 'm1', cardId: 'M01' }, { uid: 'm2', cardId: 'M09' }, { uid: 'm3', cardId: 'M03' }];
+    st.players[1].reserve = [];
+    const before = st.players[0].prosperity;
+    st = applyAction(st, 0, { type: 'reveal', uid: 'm1' }).state;
+    expect(st.phase).toBe('main');
+    expect(st.players[0].prosperity).toBe(Math.min(20, before + 3));
+    expect(() => applyAction(st, 0, { type: 'reveal', uid: 'm2' })).toThrow(RuleError);
+  });
+
+  it('the rival can cancel by throwing away exactly two of their own cards, and the card does nothing', () => {
+    let st = toMain(mfresh());
+    st.players[0].reserve = [{ uid: 'm1', cardId: 'M03' }];
+    st.players[1].reserve = [{ uid: 'r1', cardId: 'M22' }, { uid: 'r2', cardId: 'M25' }, { uid: 'r3', cardId: 'M01' }];
+    const prog = st.players[0].progress;
+    st = applyAction(st, 0, { type: 'reveal', uid: 'm1' }).state;
+    expect(st.phase).toBe('response');
+    expect(actingPlayer(st)).toBe(1);
+    expect(() => applyAction(st, 0, { type: 'endTurn' })).toThrow(RuleError); // a pending reveal blocks the turn
+    expect(() => applyAction(st, 1, { type: 'respond', blockerUids: [], cancelUids: ['r1'] })).toThrow(RuleError);
+    const r = applyAction(st, 1, { type: 'respond', blockerUids: [], cancelUids: ['r1', 'r2'] });
+    expect(r.state.players[0].progress).toBe(prog);
+    expect(r.state.players[1].reserve!.map((c) => c.uid)).toEqual(['r3']);
+    expect(r.state.phase).toBe('main');
+    expect(r.events.some((e) => e.type === 'mischief' && e.stage === 'cancelled')).toBe(true);
+  });
+
+  it('an Ill Omen goes off when drawn, and the drawer may avert it with two cards', () => {
+    let st = toMain(mfresh(7));
+    st.mischief!.pile.unshift({ uid: 'om', cardId: 'M15' }); // False Prophet: -2 Stability
+    st.players[1].reserve = [{ uid: 'a', cardId: 'M01' }, { uid: 'b', cardId: 'M22' }];
+    const stab = st.players[1].stability;
+    st = applyAction(st, 0, { type: 'endTurn' }).state;
+    expect(st.pending?.kind).toBe('mischief');
+    expect(actingPlayer(st)).toBe(1);
+    const averted = applyAction(st, 1, { type: 'respond', blockerUids: [], cancelUids: ['a', 'b'] }).state;
+    expect(averted.players[1].stability).toBe(stab);
+    expect(averted.phase).toBe('draft');
+    const hit = applyAction(st, 1, { type: 'respond', blockerUids: [] }).state;
+    expect(hit.players[1].stability).toBe(stab - 2);
+  });
+
+  it('a leader card does nothing on a tie, and hits the side ahead otherwise', () => {
+    let st = toMain(mfresh());
+    st.players[1].reserve = [];
+    st.players[0].prosperity = 5; st.players[1].prosperity = 5;
+    st.players[0].reserve = [{ uid: 'm1', cardId: 'M35' }];
+    const tie = applyAction(st, 0, { type: 'reveal', uid: 'm1' }).state;
+    expect([tie.players[0].prosperity, tie.players[1].prosperity]).toEqual([5, 5]);
+    st.players[1].prosperity = 9;
+    const hit = applyAction(st, 0, { type: 'reveal', uid: 'm1' }).state;
+    expect([hit.players[0].prosperity, hit.players[1].prosperity]).toEqual([5, 5]);
+  });
+
+  it('the rival never sees your Mischief cards, the pile or the discards', () => {
+    const st = toMain(mfresh());
+    st.players[0].reserve = [{ uid: 'm1', cardId: 'M09' }];
+    const v = viewFor(st, 1);
+    expect(v.players[0].reserve!.every((c) => c.cardId === HIDDEN_CARD)).toBe(true);
+    expect(v.mischief!.pile.every((c) => c.cardId === HIDDEN_CARD)).toBe(true);
+    expect(v.mischief!.discard.every((c) => c.cardId === HIDDEN_CARD)).toBe(true);
+    expect(viewFor(st, 0).players[0].reserve![0].cardId).toBe('M09');
+  });
+
+  it('AI-vs-AI Mischief games finish, conserve every card, and replay identically', () => {
+    for (const [a, b] of [['kush', 'sumer'], ['norse', 'aksum'], ['inca', 'carthage']] as const) {
+      let st = createGame(11, [{ name: 'A', civ: a }, { name: 'B', civ: b }], 0, { mode: 'mischief' }).state;
+      for (let g = 0; g < 8000 && st.phase !== 'over'; g++) {
+        const pid = actingPlayer(st)!;
+        st = applyAction(st, pid, chooseAction(viewFor(st, pid), pid, 'normal')).state;
+        expect(total(st)).toBe(42);
+        expect(st.players.every((p) => (p.reserve ?? []).length <= 3)).toBe(true);
+      }
+      expect(st.phase).toBe('over');
+    }
+    expect(JSON.stringify(playOut(5, 'kush', 'norse', 'normal', 0, 'mischief'))).toEqual(JSON.stringify(playOut(5, 'kush', 'norse', 'normal', 0, 'mischief')));
+  }, 120_000);
 });

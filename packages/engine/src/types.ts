@@ -185,6 +185,8 @@ export interface PlayerState {
   traps: TrapInst[];
   /** Food kept in granaries from last turn. */
   stored: number;
+  /** Mischief mode: face-down Mischief cards (owner sees them; the rival sees only how many). */
+  reserve?: CardInst[];
 }
 
 export type AttackTarget = { kind: 'city' } | { kind: 'building'; uid: string };
@@ -203,7 +205,32 @@ export interface PendingAction {
   targetUid?: string;
 }
 
-export type Pending = PendingAttack | PendingAction;
+/** A Mischief card waiting to resolve: the decider may cancel it by throwing away two of their own. */
+export interface PendingMischief {
+  kind: 'mischief';
+  revealer: PlayerId;
+  card: CardInst;
+  /** Who may cancel it now (the rival for a reveal, the drawer for an Ill Omen). */
+  decider: PlayerId;
+  /** Targets frozen at reveal. */
+  targets: PlayerId[];
+  omen: boolean;
+  /** The phase play returns to afterwards. */
+  resume: 'draft' | 'main';
+}
+
+export type Pending = PendingAttack | PendingAction | PendingMischief;
+
+export type GameMode = 'classic' | 'mischief';
+
+export interface MischiefState {
+  /** Shared face-down draw pile (hidden from both players). */
+  pile: CardInst[];
+  /** Revealed, cancelled and sacrificed cards. */
+  discard: CardInst[];
+  /** The turn on which the active player last revealed (one reveal per turn). */
+  revealedTurn: number;
+}
 
 export type Phase = 'draft' | 'main' | 'response' | 'over';
 
@@ -222,6 +249,12 @@ export interface GameState {
   log: LogEntry[];
   /** Spots ('city' or building uid) the active player has already attacked or targeted this turn (public). */
   struck: string[];
+  /** Rules variant (absent = classic). */
+  mode?: GameMode;
+  /** Mischief mode only. */
+  mischief?: MischiefState;
+  /** The v0.8 comeback rules (rally, Momentum on a fallen building) are switched off. */
+  noComebacks?: boolean;
 }
 
 export interface LogEntry {
@@ -237,8 +270,10 @@ export type Action =
   | { type: 'play'; uid: string; targetUid?: string }
   | { type: 'attack'; unitUids: string[]; target: AttackTarget }
   | { type: 'signature'; targetUid?: string }
-  | { type: 'respond'; reactionUid?: string; blockerUids: string[]; /** Call to Arms: a unit card from hand joins the fight as a blocker. */ musterUid?: string }
+  | { type: 'respond'; reactionUid?: string; blockerUids: string[]; /** Call to Arms: a unit card from hand joins the fight as a blocker. */ musterUid?: string; /** Mischief: throw away these two of your own Mischief cards to cancel a revealed card. */ cancelUids?: string[] }
   | { type: 'tuck'; uid: string; at: string }
+  /** Mischief mode: reveal one of your Mischief cards (once per turn). */
+  | { type: 'reveal'; uid: string }
   | { type: 'endTurn' }
   | { type: 'concede' };
 
@@ -283,6 +318,10 @@ export type GameEvent =
   | { type: 'unitDeserted'; player: PlayerId; uid: string; cardId: string }
   | { type: 'attackDeclared'; player: PlayerId; unitUids: string[]; target: AttackTarget }
   | { type: 'reaction'; player: PlayerId; cardId: string; reaction: ReactionKind }
+  /** Mischief: a card was revealed (stage 'revealed'), then resolved or cancelled. Targets are frozen at reveal. */
+  | { type: 'mischief'; player: PlayerId; cardId: string; stage: 'revealed' | 'resolved' | 'cancelled'; targets: PlayerId[]; omen: boolean; by?: PlayerId }
+  /** Mischief: a player drew a face-down Mischief card (identity not included). */
+  | { type: 'mischiefDrawn'; player: PlayerId }
   /** A civilization far behind in Progress rallies for extra Prosperity this turn. */
   | { type: 'rally'; player: PlayerId; prosperity: number; gap: number }
   | { type: 'reversed'; player: PlayerId; cardId: string }

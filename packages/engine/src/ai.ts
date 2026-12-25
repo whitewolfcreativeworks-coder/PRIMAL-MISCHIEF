@@ -1,6 +1,7 @@
 import { getCard, progressNeeded, RULES } from './data';
-import { actingPlayer, applyAction, costOf, draftNeeded, incomeOf, maxIntegrity, other, unitMaxHp, unitStr, workingBuildings } from './engine';
-import { availableBlockers, listPlays, musterable, playableReactions, readyAttackers } from './legal';
+import { actingPlayer, applyAction, costOf, draftNeeded, incomeOf, maxIntegrity, mischiefTargets, other, unitMaxHp, unitStr, workingBuildings } from './engine';
+import { getMischief, isMischief, MISCHIEF_RULES } from './mischief';
+import { availableBlockers, listPlays, mischiefDecision, musterable, playableReactions, readyAttackers, revealable } from './legal';
 import type { Action, Age, CivId, GameState, PlayerId, PlayerState } from './types';
 import { HIDDEN_CARD } from './view';
 
@@ -56,7 +57,33 @@ function playerValue(p: PlayerState, oppPower: number): number {
 export function evaluate(st: GameState, me: PlayerId): number {
   if (st.phase === 'over') return st.winner === me ? 1e6 : -1e6;
   const a = st.players[me], b = st.players[other(me)];
-  return playerValue(a, armyPower(b)) - playerValue(b, armyPower(a));
+  let v = playerValue(a, armyPower(b)) - playerValue(b, armyPower(a));
+  if (st.mode === 'mischief') v += reserveValue(st, me) - reserveValue(st, other(me));
+  return v;
+}
+
+/**
+ * Mischief: what holding face-down cards is worth. Each card is insurance (two
+ * cancel a rival's reveal) and a future boon. Worth more when ahead (keep the
+ * insurance) and less when behind (the deck favours the trailing side: reveal).
+ */
+export const MISCHIEF_AI = { holdBase: 1.0, holdAhead: 0.6, holdBehind: 0.5, cancelMargin: 1.5 };
+function reserveValue(st: GameState, pid: PlayerId): number {
+  const p = st.players[pid], o = st.players[other(pid)];
+  const lead = development(p) + p.stability - development(o) - o.stability;
+  const per = MISCHIEF_AI.holdBase + (lead > 4 ? MISCHIEF_AI.holdAhead : lead < -4 ? -MISCHIEF_AI.holdBehind : 0);
+  return Math.min((p.reserve ?? []).length, MISCHIEF_RULES.hold) * per;
+}
+
+/** How much a known Mischief card is worth keeping to its owner (used to pick what to throw away). */
+function cardWorth(st: GameState, me: PlayerId, cardId: string): number {
+  if (!isMischief(cardId)) return 1; // unknown
+  const def = getMischief(cardId);
+  if (def.kind === 'global') return 1;
+  const t = mischiefTargets(st, cardId, me);
+  if (t.length === 0) return 0.5;
+  const helps = def.kind === 'boon' || def.kind === 'underdog';
+  return (t[0] === me) === helps ? 3 : 0.3;
 }
 
 // ------------------------------------------------------------------ draft
@@ -130,6 +157,7 @@ function bestBlockOnly(st: GameState, defender: PlayerId): GameState {
 
 function settle(st: GameState, me: PlayerId, diff: Difficulty): GameState {
   if (st.phase !== 'response' || !st.pending) return st;
+  if (st.pending.kind === 'mischief') return applyAction(st, st.pending.decider, { type: 'respond', blockerUids: [] }).state; // assume no cancel
   const defender = other(me);
   if (st.pending.kind === 'attack' && diff !== 'easy') return bestBlockOnly(st, defender);
   return applyAction(st, defender, { type: 'respond', blockerUids: [] }).state;
@@ -152,12 +180,24 @@ function attackOptions(st: GameState, me: PlayerId): Action[] {
 }
 
 function candidates(st: GameState, me: PlayerId): Action[] {
-  return [...listPlays(st, me), ...attackOptions(st, me)];
+  return [...listPlays(st, me), ...attackOptions(st, me), ...revealable(st, me).map((uid): Action => ({ type: 'reveal', uid }))];
 }
 
-/** How far Normal's judgement wobbles (in evaluation points). */
-export let NORMAL_SLIP = 3;
-export function setNormalSlip(v: number) { NORMAL_SLIP = v; }
+/**
+ * Normal difficulty, in one place so it is easy to adjust.
+ *   slip            how far Normal's judgement of a move wobbles (evaluation points)
+ *   boundedDefence  consider only a few natural blocking choices (no blockers, everyone,
+ *                   each unit alone, the two strongest) instead of every combination
+ *   defenceSlip     wobble on defensive choices
+ *   easyChance      share of decisions Normal makes the way Easy would (a lapse of attention)
+ * Easy and Hard are unaffected.
+ */
+export const NORMAL_TUNING = { slip: 5, boundedDefence: true, defenceSlip: 3, easyChance: 0.35 };
+/** The original v0.8 Normal (for comparisons). */
+export const NORMAL_V08 = { slip: 3, boundedDefence: false, defenceSlip: 0, easyChance: 0 };
+export let NORMAL_SLIP = NORMAL_TUNING.slip;
+export function setNormalTuning(t: Partial<typeof NORMAL_TUNING>) { Object.assign(NORMAL_TUNING, t); NORMAL_SLIP = NORMAL_TUNING.slip; }
+export function setNormalSlip(v: number) { setNormalTuning({ slip: v }); }
 
 function noise(seed: number): number {
   const x = Math.sin(seed * 12.9898) * 43758.5453;
@@ -204,11 +244,40 @@ function rollout(st: GameState, me: PlayerId, steps: number): number {
   return evaluate(s, me);
 }
 
+/** Mischief: cancel the revealed card (or avert an Ill Omen) by throwing away the two least useful cards, if it is worth it. */
+function chooseMischiefResponse(st: GameState, me: PlayerId, diff: Difficulty): Action {
+  const pass: Action = { type: 'respond', blockerUids: [] };
+  const reserve = [...(st.players[me].reserve ?? [])];
+  if (reserve.length < MISCHIEF_RULES.cancelCost) return pass;
+  const ranked = reserve.sort((a, b) => cardWorth(st, me, a.cardId) - cardWorth(st, me, b.cardId));
+  const throwAway = ranked.slice(0, MISCHIEF_RULES.cancelCost);
+  const cancel: Action = { type: 'respond', blockerUids: [], cancelUids: throwAway.map((c) => c.uid) };
+  const sP = tryApply(st, me, pass), sC = tryApply(st, me, cancel);
+  if (!sP || !sC) return pass;
+  let gain = evaluate(sC, me) - evaluate(sP, me) - throwAway.reduce((s, c) => s + cardWorth(st, me, c.cardId), 0) * 0.5;
+  if (diff === 'easy') gain += (noise(st.turn * 53 + reserve.length) - 0.5) * 6;
+  if (diff === 'normal') gain += (noise(st.turn * 29 + reserve.length * 7) - 0.5) * NORMAL_SLIP;
+  return gain > MISCHIEF_AI.cancelMargin ? cancel : pass;
+}
+
+/** The blocking choices a person would naturally weigh: none, everyone, each unit alone, the two strongest. */
+function naturalBlocks(st: GameState, me: PlayerId, avail: string[]): string[][] {
+  const p = st.players[me];
+  const str = (uid: string) => { const u = p.units.find((x) => x.uid === uid); return u ? unitStr(p, u, true) : 0; };
+  const byStr = [...avail].sort((a, b) => str(b) - str(a));
+  const sets: string[][] = [[], avail, ...avail.map((u) => [u])];
+  if (avail.length > 2) sets.push(byStr.slice(0, 2));
+  return sets;
+}
+
 export function chooseResponse(st: GameState, me: PlayerId, diff: Difficulty = 'normal'): Action {
+  if (mischiefDecision(st, me)) return chooseMischiefResponse(st, me, diff);
   const reactions: (string | undefined)[] = [undefined, ...playableReactions(st, me)];
-  const blockSets = st.pending?.kind === 'attack'
-    ? (diff === 'easy' ? [[], availableBlockers(st, me)] : subsets(availableBlockers(st, me)))
-    : [[]];
+  const avail = st.pending?.kind === 'attack' ? availableBlockers(st, me) : [];
+  const blockSets = st.pending?.kind !== 'attack' ? [[]]
+    : diff === 'easy' ? [[], avail]
+      : diff === 'normal' && NORMAL_TUNING.boundedDefence ? naturalBlocks(st, me, avail)
+        : subsets(avail);
   let best: Action = { type: 'respond', blockerUids: [] };
   let bestV = -Infinity;
   // Call to Arms: optionally rush one unit card from hand into the fight.
@@ -220,6 +289,7 @@ export function chooseResponse(st: GameState, me: PlayerId, diff: Difficulty = '
       if (!s) continue;
       let v = evaluate(s, me);
       if (diff === 'easy') v += (noise(st.turn * 17 + ri * 3 + blk.length + (m ? 5 : 0)) - 0.5) * 6;
+      if (diff === 'normal' && NORMAL_TUNING.defenceSlip) v += (noise(st.turn * 23 + ri * 5 + blk.length * 3 + (m ? 7 : 0) + me * 101) - 0.5) * NORMAL_TUNING.defenceSlip;
       if (v > bestV) { bestV = v; best = a; }
     }
   });
@@ -295,6 +365,8 @@ function probeFirst(st: GameState, me: PlayerId, a: Action): Action {
 
 export function chooseAction(full: GameState, me: PlayerId, diff: Difficulty = 'normal'): Action {
   if (actingPlayer(full) !== me) throw new Error('AI asked to act out of turn.');
+  // Normal now and then decides like Easy: a lapse, seeded by the position so replays stay identical.
+  if (diff === 'normal' && NORMAL_TUNING.easyChance > 0 && noise(full.turn * 977 + full.log.length * 31 + me * 7 + 0.5) < NORMAL_TUNING.easyChance) diff = 'easy';
   const st = maskTraps(full, me);
   if (st.phase === 'draft') return chooseDraft(st, me, diff);
   if (st.phase === 'response') return chooseResponse(st, me, diff);

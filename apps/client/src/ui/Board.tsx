@@ -1,6 +1,6 @@
 import {
   actingPlayer, ageName, availableBlockers, canPlayCard, costOf, draftNeeded, getCard, getCiv, HIDDEN_CARD, incomeOf, isWorking,
-  canDeploy, districtsFor, fallout, maxIntegrity, musterable, other, playableReactions, previewPlay, progressNeeded, readyAttackers, roleOf, ROLE_LABEL, roleText, RULES, trapText, tuckSpots, unitMaxHp, unitStr, workingBuildings, cityLedger, beatsAny,
+  canDeploy, districtsFor, fallout, revealable, maxIntegrity, musterable, other, playableReactions, previewPlay, progressNeeded, readyAttackers, roleOf, ROLE_LABEL, roleText, RULES, trapText, tuckSpots, unitMaxHp, unitStr, workingBuildings, cityLedger, beatsAny,
   type BuildingInst, type GameEvent, type GameState, type PlayerId, type PlayerState, type UnitInst,
 } from '@pm/engine';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
@@ -14,6 +14,7 @@ import { CardBack, CardFace, paletteFor } from './Card';
 import { HowToPlay } from './HowToPlay';
 import { FAMILY_LABEL, Icon, ROMAN } from './icons';
 import { Inspector } from './Inspector';
+import { MischiefFlash, MischiefHand, MischiefPrompt, MischiefTray, RivalMischief, type MischiefFlashData } from './Mischief';
 
 type Fx = Record<string, string>;
 interface Ghost { key: string; owner: PlayerId; cardId: string; kind: 'building' | 'unit' }
@@ -49,9 +50,13 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
   const [shake, setShake] = useState<PlayerId | null>(null);
   const [draftCiv, setDraftCiv] = useState(3);
   const [discards, setDiscards] = useState<string[]>([]);
+  /** Mischief mode: your Mischief cards sheet, and the card that just resolved or was cancelled. */
+  const [showMischief, setShowMischief] = useState(false);
+  const [mflash, setMflash] = useState<MischiefFlashData | null>(null);
+  const mischiefBusy = useRef(false);
   const counter = useRef(0);
   const holoBusy = useRef(false);
-  useEffect(() => { if (match instanceof LocalMatch || match instanceof TutorialMatch) match.setGate(() => holoBusy.current); }, [match]);
+  useEffect(() => { if (match instanceof LocalMatch || match instanceof TutorialMatch) match.setGate(() => holoBusy.current || mischiefBusy.current); }, [match]);
   const coach = snap.coach;
   const hl = (h: Highlight[] | undefined) => h ?? [];
   const glowHand = (cardId: string) => hl(coach?.step.highlight).some((h) => h.kind === 'hand' && h.cardId === cardId);
@@ -118,6 +123,16 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
         case 'rally': ban = { key: ++counter.current, text: e.player === me ? 'Your people rally' : `${view.players[e.player].name} rallies`, sub: `${e.gap} Progress behind: +${e.prosperity} Prosperity`, tone: 'gold' }; break;
         case 'turnStart': if (!ban) ban = { key: ++counter.current, text: e.player === me ? 'Your turn' : `${view.players[e.player].name}'s turn`, tone: 'plain' }; sounds.add('turn'); break;
         case 'gameOver': sounds.add(e.winner === me ? 'victory' : 'defeat'); break;
+        case 'mischiefDrawn': if (e.player === me) add('me', '+1 Mischief card', 'violet'); break;
+        case 'mischief':
+          if (e.stage === 'revealed') sounds.add('reaction');
+          else {
+            const f: MischiefFlashData = { key: ++counter.current, cardId: e.cardId, outcome: e.stage, omen: e.omen, revealer: e.player, by: e.by, targets: e.targets };
+            setMflash(f); mischiefBusy.current = true;
+            setTimeout(() => { setMflash((x) => (x?.key === f.key ? null : x)); mischiefBusy.current = false; }, sleepMs(Math.max(pace, 0.7), 2600));
+            if (e.stage === 'cancelled') sounds.add('reaction');
+          }
+          break;
       }
     }
     sounds.forEach((s) => play(s));
@@ -142,7 +157,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
 
   // Auto-pass a response window when there is nothing at all we could do.
   useEffect(() => {
-    if (!responding || !view || snap.coach) return;
+    if (!responding || !view || snap.coach || view.pending?.kind === 'mischief') return;
     if (availableBlockers(view, me).length === 0 && playableReactions(view, me).length === 0 && musterable(view, me).length === 0) {
       const t = setTimeout(() => match.send({ type: 'respond', blockerUids: [] }), sleepMs(pace, 900));
       return () => clearTimeout(t);
@@ -289,7 +304,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
   const status = (() => {
     if (view.phase === 'over') return view.winner === me ? 'Victory' : 'Defeat';
     if (drafting) return 'Choose your cards';
-    if (responding) return pending?.kind === 'attack' ? 'Defend the riverbank!' : 'Counter the scheme?';
+    if (responding) return pending?.kind === 'attack' ? 'Defend the riverbank!' : pending?.kind === 'mischief' ? 'Mischief!' : 'Counter the scheme?';
     if (myMain) return hiding ? 'Hide it where?' : targeting ? 'Choose a target' : attackers.length ? `Crossing with ${attackPower} strength` : 'Your turn';
     if (view.phase === 'draft') return `${O.name} is choosing cards…`;
     if (view.phase === 'response') return `${O.name} is responding…`;
@@ -310,6 +325,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
           </div>
         } />
 
+      {view.mode === 'mischief' && <RivalMischief count={(O.reserve ?? []).length} />}
       <div className="opp-hand" aria-label={`${O.name} holds ${O.hand.length} cards`}>
         {O.hand.map((c, i) => c.cardId === HIDDEN_CARD
           ? <CardBack key={c.uid} civ={O.civ} style={{ '--i': i, '--n': O.hand.length } as CSSProperties} />
@@ -329,6 +345,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
           <div className="water" aria-hidden />
           <div className="river-bar">
             <div className={`status ${responding ? 'alert' : ''}`}>{status}</div>
+            {view.mode === 'mischief' && <MischiefTray view={view} me={me} canReveal={revealable(view, me).length > 0} onOpen={() => { setShowMischief(true); play('tap'); }} />}
             <div className="mid-actions">
               {myMain && attackers.length > 0 && (
                 <>
@@ -403,7 +420,17 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
           onDraft={doDraft} glow={glowBtn('draft')} />
       )}
 
-      {responding && pending && (
+      {pending?.kind === 'mischief' && (
+        <MischiefPrompt key={pendingKey} view={view} me={me} onPass={() => send({ type: 'respond', blockerUids: [] })} onCancel={(uids) => send({ type: 'respond', blockerUids: [], cancelUids: uids })} />
+      )}
+      {mflash && !pending && <MischiefFlash flash={mflash} view={view} me={me} />}
+      {showMischief && view.mode === 'mischief' && (
+        <Sheet onClose={() => setShowMischief(false)} wide>
+          <MischiefHand view={view} me={me} revealable={revealable(view, me)} onReveal={(uid) => { send({ type: 'reveal', uid }); setShowMischief(false); }} onClose={() => setShowMischief(false)} />
+        </Sheet>
+      )}
+
+      {responding && pending && pending.kind !== 'mischief' && (
         <ResponsePanel glow={glowBtn('respond')} view={view} me={me} blockers={blockers} reaction={reaction} muster={muster} onRespond={respond} onClearReaction={() => setReaction(null)} onClearMuster={() => setMuster(null)} />
       )}
 
@@ -747,12 +774,12 @@ function ResponsePanel({ view, me, blockers, reaction, muster, onRespond, onClea
       ].filter(Boolean) as string[];
       return ways.length ? <> You can {ways.length > 1 ? `${ways.slice(0, -1).join(', ')}, or ${ways[ways.length - 1]}` : ways[0]}.</> : <> Nothing can answer this one.</>;
     })()}</>;
-  } else {
+  } else if (pending.kind === 'action') {
     const card = getCard(pending.card.cardId);
     const tgt = pending.targetUid ? P.buildings.find((b) => b.uid === pending.targetUid) : undefined;
     title = `${O.name} schemes: ${card.name}`;
     detail = <>{card.text}{tgt ? <> Target: <b>{getCard(tgt.cardId).name}</b>.</> : null}{reacts.length ? ' Pick a reaction to counter it.' : ' You have no counter ready.'}</>;
-  }
+  } else return null; // Mischief has its own prompt
   const doing = blockers.length || reaction || muster;
   return (
     <div className="respond-panel" role="dialog" aria-label="Respond">
