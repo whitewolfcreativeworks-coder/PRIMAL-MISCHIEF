@@ -8,3 +8,4 @@ export { nextRandom } from './rng';
 export * from './protocol';
 export * from './districts';
 export * from './mischief';
+export * from './advice';

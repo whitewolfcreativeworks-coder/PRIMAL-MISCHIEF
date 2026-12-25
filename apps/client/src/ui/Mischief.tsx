@@ -1,5 +1,5 @@
-import { getMischief, HIDDEN_CARD, isMischief, KIND_LABEL, mischiefTargets, MISCHIEF_RULES, other, type GameState, type MischiefKind, type PlayerId } from '@pm/engine';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { cancelAdvice, getMischief, HIDDEN_CARD, isMischief, KIND_LABEL, mischiefAdvice, mischiefTargets, MISCHIEF_RULES, other, revealable, type Action, type Advice, type GameState, type MischiefKind, type PlayerId } from '@pm/engine';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 /*
  * Mischief mode: the cards, the tray, the reveal prompt and the flash that
@@ -76,110 +76,168 @@ export function targetsText(view: GameState, me: PlayerId, targets: PlayerId[]):
   return targets[0] === me ? 'Touches you.' : `Touches ${view.players[targets[0]].name}.`;
 }
 
-/** The river-bar button: your Mischief cards, and whether you may reveal one this turn. */
-export function MischiefTray({ view, me, canReveal, onOpen }: { view: GameState; me: PlayerId; canReveal: boolean; onOpen: () => void }) {
-  const mine = view.players[me].reserve ?? [];
-  return (
-    <button className={`mtray ${canReveal ? 'ready' : ''}`} onClick={onOpen} aria-label={`Your Mischief cards: ${mine.length} of ${MISCHIEF_RULES.hold}${canReveal ? ', you may reveal one' : ''}`}>
-      <span className="mtray-fan">
-        {Array.from({ length: MISCHIEF_RULES.hold }, (_, i) => (i < mine.length
-          ? <MischiefCard key={mine[i].uid} cardId={mine[i].cardId} size="xs" />
-          : <span key={`e${i}`} className="mcard mslot size-xs" aria-hidden />))}
-      </span>
-      <span className="mtray-label">Mischief{canReveal ? <em>reveal</em> : null}</span>
-    </button>
-  );
-}
-
-/** The rival's Mischief cards: backs only. */
-export function RivalMischief({ count }: { count: number }) {
-  return (
-    <div className="mrival" aria-label={`Rival holds ${count} Mischief card${count === 1 ? '' : 's'}`}>
-      {Array.from({ length: MISCHIEF_RULES.hold }, (_, i) => (i < count ? <MischiefBack key={i} size="xs" /> : <span key={i} className="mcard mslot size-xs" aria-hidden />))}
-    </div>
-  );
-}
-
-/** Sheet content: your Mischief cards, with Reveal on each when allowed. */
-export function MischiefHand({ view, me, revealable, onReveal, onClose }: { view: GameState; me: PlayerId; revealable: string[]; onReveal: (uid: string) => void; onClose: () => void }) {
-  const mine = view.players[me].reserve ?? [];
-  const M = view.mischief!;
-  const revealedThisTurn = M.revealedTurn === view.turn && view.active === me;
-  const theirs = (view.players[other(me)].reserve ?? []).length;
-  return (
-    <div className="mhand">
-      <h3 className="sheet-title">Your Mischief cards</h3>
-      <p className="sheet-sub">
-        You draw one at the start of each turn and may hold {MISCHIEF_RULES.hold}. Reveal one per turn, for free. Your rival holds {theirs} and can cancel your reveal by throwing away {MISCHIEF_RULES.cancelCost} of theirs.
-        {' '}{revealedThisTurn ? 'You have revealed one this turn.' : view.active !== me ? 'You can reveal on your own turn.' : ''}
-      </p>
-      <div className="mhand-row">
-        {mine.length === 0 && <div className="mhand-empty">No Mischief cards yet. You draw one at the start of your turn.</div>}
-        {mine.map((c) => (
-          <div key={c.uid} className="mhand-slot">
-            <MischiefCard cardId={c.cardId} size="lg" />
-            <div className="mhand-would">{targetsText(view, me, mischiefTargets(view, c.cardId, me)).replace(/^Touches/, 'Now it would touch')}</div>
-            {revealable.includes(c.uid) && <button className="btn primary big" onClick={() => onReveal(c.uid)}>Reveal</button>}
-          </div>
-        ))}
-      </div>
-      <p className="mhand-note">Ill Omens never sit in your hand: they go off the moment they are drawn. A full hand of {MISCHIEF_RULES.hold} means you draw none, so no Omen can find you.</p>
-      <div className="sheet-actions"><button className="btn ghost big" onClick={onClose}>Close</button></div>
-    </div>
-  );
-}
-
-/** A revealed card waiting on a decision: the decider sees Cancel / Let it happen, the other player waits. */
-export function MischiefPrompt({ view, me, onCancel, onPass }: { view: GameState; me: PlayerId; onCancel: (uids: string[]) => void; onPass: () => void }) {
-  const pend = view.pending;
-  const [picked, setPicked] = useState<string[]>([]);
-  if (!pend || pend.kind !== 'mischief') return null;
-  const deciding = pend.decider === me;
-  const mine = view.players[me].reserve ?? [];
-  const revealer = pend.revealer === me ? 'You reveal' : `${view.players[pend.revealer].name} reveals`;
-  const head = pend.omen ? (pend.revealer === me ? 'An Ill Omen falls on you' : `An Ill Omen falls on ${view.players[pend.revealer].name}`) : revealer;
-  const toggle = (uid: string) => setPicked((p) => (p.includes(uid) ? p.filter((x) => x !== uid) : p.length >= MISCHIEF_RULES.cancelCost ? [p[1], uid] : [...p, uid]));
-  const cancelWord = pend.omen ? 'Avert it' : 'Cancel it';
-  return (
-    <div className="mprompt-backdrop" role="dialog" aria-label="Mischief card revealed">
-      <div className={`mprompt ${pend.omen ? 'omen' : ''}`}>
-        <div className="mprompt-head">{head}</div>
-        <div className="mprompt-card"><MischiefCard cardId={pend.card.cardId} size="lg" /></div>
-        <div className="mprompt-targets">{targetsText(view, me, pend.targets)}</div>
-        {deciding ? (
-          <>
-            <p className="mprompt-ask">{pend.omen ? `${cancelWord} by throwing away ${MISCHIEF_RULES.cancelCost} of your other Mischief cards, or let it fall.` : `${cancelWord} by throwing away ${MISCHIEF_RULES.cancelCost} of your Mischief cards, or let it happen.`} Choose the two to give up:</p>
-            <div className="mprompt-pick">
-              {mine.map((c) => <MischiefCard key={c.uid} cardId={c.cardId} size="sm" selected={picked.includes(c.uid)} onClick={() => toggle(c.uid)} />)}
-            </div>
-            <div className="mprompt-actions">
-              <button className="btn ghost big" onClick={onPass}>Let it happen</button>
-              <button className="btn danger big" disabled={picked.length !== MISCHIEF_RULES.cancelCost} onClick={() => onCancel(picked)}>
-                {cancelWord} ({picked.length}/{MISCHIEF_RULES.cancelCost})
-              </button>
-            </div>
-          </>
-        ) : (
-          <p className="mprompt-wait">{view.players[pend.decider].name} is deciding whether to {pend.omen ? 'avert it' : 'cancel it'}…</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export interface MischiefFlashData { key: number; cardId: string; outcome: 'resolved' | 'cancelled'; omen: boolean; revealer: PlayerId; by?: PlayerId; targets: PlayerId[] }
 
-/** A short look at a card that just resolved or was cancelled. */
-export function MischiefFlash({ flash, view, me }: { flash: MischiefFlashData; view: GameState; me: PlayerId }) {
+// ================================================================== the docked layer (v0.9.1)
+// Mischief cards live in a 3D hand docked at the side of the board. Tap one to
+// lift it out beside the hand, with advice on whether now is the moment. A
+// rival's reveal slides in from their side; to cancel, you choose two cards
+// straight from your docked hand.
+
+const VERDICT_LABEL: Record<Advice['verdict'], string> = { good: 'Good now', later: 'Better later', hold: 'Hold it' };
+const CANCEL_LABEL: Record<Advice['verdict'], string> = { good: 'Worth it', later: 'Maybe', hold: 'Let it go' };
+
+function AdviceBox({ advice, title, cancel }: { advice: Advice; title?: string; cancel?: boolean }) {
+  return (
+    <div className={`madvice v-${advice.verdict}`}>
+      {title && <div className="madvice-title">{title}</div>}
+      <div className="madvice-head"><span className="madvice-chip">{(cancel ? CANCEL_LABEL : VERDICT_LABEL)[advice.verdict]}</span><b>{advice.headline}</b></div>
+      <p>{advice.why}</p>
+    </div>
+  );
+}
+
+export function MischiefLayer({ view, me, send, flash, myMain, glow = '', coached = false }: {
+  view: GameState; me: PlayerId; send: (a: Action) => void; flash: MischiefFlashData | null; myMain: boolean; glow?: string;
+  /** A lesson's coach panel is on screen: keep clear of it. */
+  coached?: boolean;
+}) {
+  const mine = view.players[me].reserve ?? [];
+  const rival = view.players[other(me)];
+  const pend = view.pending?.kind === 'mischief' ? view.pending : null;
+  const deciding = !!pend && pend.decider === me;
+  const canReveal = revealable(view, me);
+  const [focus, setFocus] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [nudge, setNudge] = useState<{ uid: string; advice: Advice } | null>(null);
+  const advice = (cardId: string) => mischiefAdvice(view, me, cardId);
+
+  // Reset choices when the situation changes.
+  const pendKey = pend ? `${pend.card.uid}:${pend.decider}` : '';
+  useEffect(() => { setPicking(false); setPicked([]); }, [pendKey]);
+  useEffect(() => { if (focus && !mine.some((c) => c.uid === focus)) setFocus(null); }, [mine.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // At the start of your turn, point out a card whose moment has come.
+  useEffect(() => {
+    if (!myMain || canReveal.length === 0) { setNudge(null); return; }
+    const best = mine.find((c) => canReveal.includes(c.uid) && advice(c.cardId).verdict === 'good');
+    if (!best) { setNudge(null); return; }
+    setNudge({ uid: best.uid, advice: advice(best.cardId) });
+    const t = setTimeout(() => setNudge(null), 9000);
+    return () => clearTimeout(t);
+  }, [myMain, view.turn, canReveal.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tapCard = (uid: string) => {
+    if (picking) { setPicked((p) => (p.includes(uid) ? p.filter((x) => x !== uid) : p.length >= MISCHIEF_RULES.cancelCost ? [p[1], uid] : [...p, uid])); return; }
+    setNudge(null);
+    setFocus((f) => (f === uid ? null : uid));
+  };
+  const focused = focus ? mine.find((c) => c.uid === focus) : undefined;
+  const ca = pend && deciding ? cancelAdvice(view, me) : null;
+
+  return (
+    <>
+      {/* the rival's hand: backs only */}
+      <div className="mdock mdock-rival" aria-label={`${rival.name} holds ${(rival.reserve ?? []).length} Mischief cards`}>
+        <div className="mdock-label">{rival.name}</div>
+        <div className="mdock-fan">{(rival.reserve ?? []).map((c, i) => <div key={c.uid} className="mdock-card" style={{ '--i': i } as CSSProperties}><MischiefBack size="xs" /></div>)}</div>
+      </div>
+
+      {/* your docked hand */}
+      <div className={`mdock mdock-me ${picking ? 'picking' : ''} ${canReveal.length ? 'can-play' : ''} ${glow}`} aria-label="Your Mischief cards">
+        <div className="mdock-label">Mischief <em>{mine.length}/{MISCHIEF_RULES.hold}</em></div>
+        <div className="mdock-fan">
+          {mine.map((c, i) => {
+            const v = advice(c.cardId).verdict;
+            return (
+              <div key={c.uid} className={`mdock-card ${focus === c.uid ? 'lifted' : ''} ${picked.includes(c.uid) ? 'picked' : ''}`} style={{ '--i': i } as CSSProperties}>
+                <MischiefCard cardId={c.cardId} size="sm" onClick={() => tapCard(c.uid)} />
+                {!picking && myMain && <span className={`mdock-dot v-${v}`} aria-label={VERDICT_LABEL[v]} />}
+              </div>
+            );
+          })}
+          {mine.length === 0 && <div className="mdock-empty">You draw one at the start of your turn</div>}
+        </div>
+        {myMain && canReveal.length === 0 && mine.length > 0 && view.mischief?.revealedTurn === view.turn && <div className="mdock-note">Revealed one this turn</div>}
+      </div>
+
+      {/* nudge: the timing is right */}
+      {nudge && !focused && !pend && (
+        <button className="mnudge" onClick={() => { setFocus(nudge.uid); setNudge(null); }}>
+          <b>Good moment for a Mischief card</b>
+          <span>{getMischief(mine.find((c) => c.uid === nudge.uid)?.cardId ?? 'M01').name}: {nudge.advice.headline}</span>
+        </button>
+      )}
+
+      {/* a card lifted out of your hand, with advice */}
+      {focused && !pend && (
+        <div className="mfocus" role="dialog" aria-label="Mischief card">
+          <button className="mfocus-scrim" aria-label="Put it back" onClick={() => setFocus(null)} />
+          <div className="mfocus-panel">
+            <div className="mfocus-card"><MischiefCard cardId={focused.cardId} size="lg" /></div>
+            <div className="mfocus-side">
+              <div className="mfocus-q">{canReveal.includes(focused.uid) ? 'Play this card now?' : view.active === me ? 'You have revealed a card this turn.' : 'You can play it on your turn.'}</div>
+              <div className="mfocus-who">{targetsText(view, me, mischiefTargets(view, focused.cardId, me)).replace(/^Touches/, 'Right now it would touch')}</div>
+              <AdviceBox advice={advice(focused.cardId)} />
+              <div className="mfocus-actions">
+                {canReveal.includes(focused.uid) && <button className="btn primary big" onClick={() => { send({ type: 'reveal', uid: focused.uid }); setFocus(null); }}>Play it now</button>}
+                <button className="btn ghost big" onClick={() => setFocus(null)}>Keep it</button>
+              </div>
+              <p className="mfocus-tip">Every card you keep is also insurance: throw away two to cancel a card your rival plays.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* a revealed card waiting on a decision: slides in from the revealer's side */}
+      {pend && (
+        <div className={`mincoming from-${pend.revealer === me ? 'me' : 'rival'} ${pend.omen ? 'omen' : ''} ${coached ? 'coached' : ''}`} role="dialog" aria-label="Mischief card revealed">
+          <div className="mincoming-card"><MischiefCard cardId={pend.card.cardId} size="md" /></div>
+          <div className="mincoming-side">
+            <div className="mincoming-head">{pend.omen ? (pend.revealer === me ? 'An Ill Omen falls on you' : `An Ill Omen falls on ${view.players[pend.revealer].name}`) : pend.revealer === me ? 'You play a Mischief card' : `${view.players[pend.revealer].name} plays a Mischief card`}</div>
+            <div className="mincoming-who">{targetsText(view, me, pend.targets)}</div>
+            {deciding && ca ? (
+              <>
+                <AdviceBox advice={ca} title={pend.omen ? 'Avert it?' : 'Cancel it?'} cancel />
+                {!picking ? (
+                  <div className="mfocus-actions">
+                    <button className="btn ghost big" onClick={() => send({ type: 'respond', blockerUids: [] })}>Let it happen</button>
+                    <button className="btn danger big" onClick={() => { setPicking(true); setPicked([]); }}>{pend.omen ? 'Avert it' : 'Cancel it'}…</button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="mincoming-pick">Tap {MISCHIEF_RULES.cancelCost} of your Mischief cards to give up ({picked.length}/{MISCHIEF_RULES.cancelCost}). They glow at the side.</p>
+                    <div className="mfocus-actions">
+                      <button className="btn ghost big" onClick={() => { setPicking(false); setPicked([]); }}>Back</button>
+                      <button className="btn danger big" disabled={picked.length !== MISCHIEF_RULES.cancelCost} onClick={() => send({ type: 'respond', blockerUids: [], cancelUids: picked })}>Give these up</button>
+                    </div>
+                  </>
+                )}
+              </>
+            ) : (
+              <p className="mincoming-wait">{view.players[pend.decider].name} is deciding whether to {pend.omen ? 'avert it' : 'cancel it'}…</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* what just happened */}
+      {flash && !pend && <MischiefToast flash={flash} view={view} me={me} coached={coached} />}
+    </>
+  );
+}
+
+function MischiefToast({ flash, view, me, coached }: { flash: MischiefFlashData; view: GameState; me: PlayerId; coached?: boolean }) {
   const def = getMischief(flash.cardId);
   const name = (p: PlayerId) => (p === me ? 'You' : view.players[p].name);
   const line = flash.outcome === 'cancelled'
-    ? (flash.omen ? `${name(flash.by ?? flash.revealer)} averted it` : `${name(flash.by ?? other(flash.revealer))} cancelled it!`)
-    : flash.targets.length === 0 ? 'No one is touched: a tie' : body(def.text);
+    ? (flash.omen ? `${name(flash.by ?? flash.revealer)} averted it.` : `${name(flash.by ?? other(flash.revealer))} cancelled it!`)
+    : flash.targets.length === 0 ? 'It touched no one: a tie.' : body(def.text);
   return (
-    <div className={`mflash ${flash.outcome}`} key={flash.key} aria-live="polite">
-      <MischiefCard cardId={flash.cardId} size="md" />
-      <div className="mflash-line"><b>{flash.omen ? 'Ill Omen' : `${name(flash.revealer)} revealed`}</b><span>{line}</span></div>
+    <div className={`mtoast ${flash.outcome} from-${flash.revealer === me ? 'me' : 'rival'} ${coached ? 'coached' : ''}`} key={flash.key} aria-live="polite">
+      <MischiefCard cardId={flash.cardId} size="sm" />
+      <div className="mtoast-line"><b>{flash.omen ? 'Ill Omen' : `${name(flash.revealer)} played ${def.name}`}</b><span>{line}</span></div>
     </div>
   );
 }

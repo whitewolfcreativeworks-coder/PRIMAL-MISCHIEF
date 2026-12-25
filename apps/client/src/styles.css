@@ -808,54 +808,121 @@ button.mcard { cursor: pointer; transition: transform calc(.2s * var(--pace)), b
 .mback .mback-sigil { width: 70%; }
 .mslot { background: rgba(255,255,255,.03); border: 1px dashed rgba(216,180,106,.25); box-shadow: none; }
 
-/* the tray in the river bar, and the rival's backs above their hand */
-.mtray { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border-radius: 999px; cursor: pointer;
-  background: rgba(26,18,44,.82); border: 1px solid rgba(180,154,230,.35); color: #d9c8ff; font: inherit; }
-.mtray-fan { display: inline-flex; gap: 3px; }
-.mtray-label { font-family: var(--display); letter-spacing: .08em; display: inline-flex; flex-direction: column; line-height: 1.05; font-size: .95em; }
-.mtray-label em { font-style: normal; font-family: inherit; font-size: .72em; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-2); }
-.mtray.ready { border-color: var(--gold); box-shadow: 0 0 18px -4px rgba(216,180,106,.7); animation: breathe calc(3s / max(var(--pace), .2)) ease-in-out infinite; }
-.mrival { position: absolute; right: 26px; top: 118px; z-index: 4; display: flex; gap: 3px; padding: 4px 6px; border-radius: 8px; background: rgba(20,13,34,.6); border: 1px solid rgba(180,154,230,.22); }
-
-/* your Mischief cards (sheet) */
-.mhand-row { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; margin: 14px 0; }
-.mhand-slot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.mhand-would { color: var(--gold-2); font-size: .88em; text-align: center; max-width: 210px; }
-.mhand-empty, .mhand-note { color: var(--ink-2); text-align: center; font-size: .92em; }
-.mhand-note { opacity: .8; }
-
-/* a revealed card waiting on a decision */
-.mprompt-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: radial-gradient(circle at 50% 45%, rgba(40,24,70,.55), rgba(5,3,10,.82)); }
-.mprompt { width: min(560px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 18px; border-radius: 22px;
-  background: rgba(20,13,34,.92); border: 1px solid rgba(180,154,230,.35); box-shadow: 0 30px 80px -20px #000; }
-.mprompt.omen { border-color: rgba(208,80,63,.6); }
-.mprompt-head { font-family: var(--display); letter-spacing: .14em; text-transform: uppercase; color: #e2d4ff; font-size: 1.15em; text-align: center; }
-.mprompt.omen .mprompt-head { color: #ffb19c; }
-.mprompt-card { perspective: 900px; }
-.mprompt-card .mcard { animation: mflip calc(.6s * var(--pace)) cubic-bezier(.2,.9,.3,1.2) both; }
-.mprompt-targets { color: var(--gold-2); font-weight: 600; }
-.mprompt-ask, .mprompt-wait { color: var(--ink-2); text-align: center; margin: 0; }
-.mprompt-wait::after { content: '…'; animation: breathe 1.2s infinite; }
-.mprompt-pick { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding-top: 8px; }
-.mprompt-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-@keyframes mflip { 0% { transform: rotateY(90deg) scale(.85); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
-
-/* what a card just did */
-.mflash { position: fixed; left: 50%; top: 50%; z-index: 55; display: flex; align-items: center; gap: 16px; padding: 14px 20px 14px 14px; border-radius: 18px; pointer-events: none;
-  transform: translate(-50%, -50%); background: rgba(20,13,34,.9); border: 1px solid rgba(180,154,230,.35); box-shadow: 0 24px 60px -16px #000;
-  animation: mflash calc(2.6s * max(var(--pace), .7)) ease-in-out both; max-width: calc(100vw - 32px); }
-.mflash.cancelled .mcard { filter: grayscale(.7) brightness(.7); }
-.mflash.cancelled .mcard::after { content: ''; position: absolute; inset: 46% -10%; height: 4px; background: #d0503f; transform: rotate(-28deg); box-shadow: 0 0 12px #d0503f; }
-.mflash-line { display: flex; flex-direction: column; gap: 6px; max-width: 260px; }
-.mflash-line b { font-family: var(--display); letter-spacing: .1em; text-transform: uppercase; color: #e2d4ff; }
-.mflash-line span { color: var(--ink); line-height: 1.35; }
-@keyframes mflash { 0% { opacity: 0; transform: translate(-50%, -46%) scale(.94); } 12%, 82% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -54%); } }
-
 .mode-note { color: var(--ink-2); font-size: .9em; text-align: center; margin: 6px auto 0; max-width: 640px; }
 @media (max-width: 700px) {
   .mcard.size-lg { width: 170px; height: 238px; font-size: 12px; }
-  .mrival { top: 104px; right: 16px; }
-  .mflash { flex-direction: column; text-align: center; }
 }
 
 .edition-tag { margin: 0 0 4px; font-family: var(--display); letter-spacing: .16em; text-transform: uppercase; font-size: .8em; color: #d9c8ff; text-shadow: 0 0 14px rgba(180,154,230,.55); }
+
+/* ---- Mischief v0.9.1: the docked 3D hand -------------------------------------------- */
+.mdock { position: fixed; right: max(10px, env(safe-area-inset-right)); z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; perspective: 900px; }
+.mdock > * { pointer-events: auto; }
+.mdock-me { top: calc(50% + 18px); }
+.mdock-rival { top: 112px; }
+.mdock-label { font-family: var(--display); letter-spacing: .1em; font-size: .82em; color: #d9c8ff; text-shadow: 0 2px 8px #000; padding-right: 4px; }
+.mdock-label em { font-style: normal; color: var(--gold-2); margin-left: 4px; }
+.mdock-fan { position: relative; display: flex; flex-direction: column; align-items: flex-end; transform-style: preserve-3d; pointer-events: none !important; }
+.mdock-card { pointer-events: auto; }
+/* cards stand in a tilted fan, like a hand held at the table's edge */
+.mdock-card { position: relative; margin-top: -58px; transform: rotateY(-24deg) rotateZ(calc((var(--i) - 1) * 3deg)) translateZ(0); transform-origin: 100% 50%;
+  transition: transform calc(.28s * var(--pace)) cubic-bezier(.2,.9,.3,1.2), filter .2s; filter: drop-shadow(-10px 12px 14px rgba(0,0,0,.65)); }
+.mdock-card:first-child { margin-top: 0; }
+.mdock-rival .mdock-card { margin-top: -22px; transform: rotateY(-24deg) rotateZ(calc(var(--i) * 4deg)); }
+.mdock-rival .mdock-card:first-child { margin-top: 0; }
+.mdock-card .mcard.size-sm { width: 84px; height: 118px; font-size: 8px; }
+.mdock-card .mcard::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 38%, rgba(255,255,255,0) 70%, rgba(216,180,106,.16) 100%); }
+.mdock-card.lifted { transform: rotateY(0deg) translateX(-18px) scale(1.06); z-index: 3; }
+.mdock-me.picking .mdock-card .mcard { box-shadow: 0 0 0 2px rgba(255,154,132,.55), 0 0 18px rgba(208,80,63,.45); animation: breathe calc(1.6s / max(var(--pace), .2)) infinite; }
+.mdock-card.picked { transform: rotateY(-8deg) translateX(-26px); }
+.mdock-card.picked .mcard { box-shadow: 0 0 0 3px #ff9a84, 0 0 26px rgba(208,80,63,.8); animation: none; }
+.mdock-dot { position: absolute; left: -6px; top: 8px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #120c20; box-shadow: 0 0 10px currentColor; }
+.mdock-dot.v-good { background: #7fd18a; color: #7fd18a; } .mdock-dot.v-later { background: #e2b65a; color: #e2b65a; } .mdock-dot.v-hold { background: #8a809e; color: transparent; }
+.mdock-empty, .mdock-note { max-width: 120px; text-align: right; font-size: .75em; color: var(--ink-2); text-shadow: 0 2px 6px #000; }
+.mdock-me.can-play .mdock-label { color: var(--gold-2); }
+
+/* the nudge: the timing is right */
+.mnudge { position: fixed; right: 116px; top: calc(50% + 40px); z-index: 31; max-width: 260px; display: flex; flex-direction: column; gap: 3px; text-align: left; cursor: pointer;
+  padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: rgba(26,18,44,.94); border: 1px solid var(--gold); color: var(--ink); font: inherit;
+  box-shadow: 0 0 22px -6px rgba(216,180,106,.7); animation: mnudge calc(.5s * var(--pace)) ease-out both; }
+.mnudge b { color: var(--gold-2); font-family: var(--display); letter-spacing: .04em; }
+.mnudge span { font-size: .9em; color: var(--ink-2); }
+@keyframes mnudge { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+
+/* a card lifted out of your hand */
+.mfocus { position: fixed; inset: 0; z-index: 50; }
+.mfocus-scrim { position: absolute; inset: 0; border: 0; background: linear-gradient(90deg, rgba(5,3,10,.15), rgba(5,3,10,.7)); cursor: pointer; }
+.mfocus-panel { position: absolute; right: 118px; top: 50%; transform: translateY(-50%); display: flex; gap: 18px; align-items: center; max-width: calc(100vw - 140px);
+  padding: 18px; border-radius: 20px; background: rgba(20,13,34,.94); border: 1px solid rgba(180,154,230,.35); box-shadow: 0 30px 80px -20px #000;
+  animation: mfocus calc(.35s * var(--pace)) cubic-bezier(.2,.9,.3,1.1) both; perspective: 900px; }
+.mfocus-card .mcard { transform: rotateY(-10deg) rotateX(2deg); box-shadow: 0 26px 40px -16px #000, inset 0 0 0 3px #120c20, inset 0 0 0 4px rgba(216,180,106,.35); }
+.mfocus-side { width: 300px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.mfocus-q { font-family: var(--display); font-size: 1.3em; color: var(--gold-2); }
+.mfocus-who, .mincoming-who { color: #e2d4ff; font-weight: 600; }
+.mfocus-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.mfocus-tip { margin: 0; font-size: .82em; color: #a99bc4; }
+@keyframes mfocus { from { opacity: 0; transform: translate(30px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+
+.madvice { border-radius: 12px; padding: 10px 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.madvice p { margin: 4px 0 0; font-size: .92em; line-height: 1.4; color: var(--ink); }
+.madvice-title { font-family: var(--display); letter-spacing: .08em; color: #e2d4ff; margin-bottom: 4px; }
+.madvice-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.madvice-chip { font-size: .72em; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; color: #120c20; background: #8a809e; }
+.madvice.v-good { border-color: rgba(127,209,138,.45); } .madvice.v-good .madvice-chip { background: #7fd18a; }
+.madvice.v-later { border-color: rgba(226,182,90,.4); } .madvice.v-later .madvice-chip { background: #e2b65a; }
+
+/* a revealed card waiting on a decision: slides in from the revealer's side */
+.mincoming { position: fixed; z-index: 45; top: 50%; display: flex; gap: 14px; align-items: center; max-width: min(620px, calc(100vw - 140px));
+  padding: 16px; border-radius: 20px; background: rgba(20,13,34,.95); border: 1px solid rgba(180,154,230,.35); box-shadow: 0 30px 80px -20px #000; perspective: 900px; }
+.mincoming.from-rival { left: 16px; transform: translateY(-50%); animation: min-left calc(.55s * var(--pace)) cubic-bezier(.2,.9,.3,1.1) both; }
+.mincoming.from-me { right: 118px; transform: translateY(-50%); animation: min-right calc(.55s * var(--pace)) cubic-bezier(.2,.9,.3,1.1) both; }
+.mincoming.omen { border-color: rgba(208,80,63,.6); }
+.mincoming-card .mcard { transform: rotateY(12deg); box-shadow: 0 26px 40px -16px #000, inset 0 0 0 3px #120c20, inset 0 0 0 4px rgba(216,180,106,.35); }
+.mincoming.from-me .mincoming-card .mcard { transform: rotateY(-12deg); }
+.mincoming-side { width: 300px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.mincoming-head { font-family: var(--display); letter-spacing: .1em; text-transform: uppercase; color: #e2d4ff; }
+.mincoming.omen .mincoming-head { color: #ffb19c; }
+.mincoming-pick { margin: 0; color: #ffcabd; font-size: .92em; }
+.mincoming-wait { margin: 0; color: var(--ink-2); }
+@keyframes min-left { from { opacity: 0; transform: translate(-40px, -50%) rotateY(30deg); } to { opacity: 1; transform: translate(0, -50%); } }
+@keyframes min-right { from { opacity: 0; transform: translate(40px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+
+/* what just happened: a small card by the side it came from */
+.mtoast { position: fixed; z-index: 44; top: calc(50% - 70px); display: flex; gap: 12px; align-items: center; max-width: 340px; padding: 10px 14px 10px 10px; border-radius: 16px; pointer-events: none;
+  background: rgba(20,13,34,.92); border: 1px solid rgba(180,154,230,.35); box-shadow: 0 20px 50px -16px #000; animation: mtoast calc(2.6s * max(var(--pace), .7)) ease-in-out both; }
+.mtoast.from-rival { left: 16px; } .mtoast.from-me { right: 118px; }
+.mtoast .mcard.size-sm { width: 70px; height: 98px; font-size: 7px; }
+.mtoast.cancelled .mcard { filter: grayscale(.7) brightness(.7); }
+.mtoast-line { display: flex; flex-direction: column; gap: 4px; }
+.mtoast-line b { font-family: var(--display); color: #e2d4ff; letter-spacing: .04em; }
+.mtoast-line span { color: var(--ink); font-size: .92em; line-height: 1.35; }
+@keyframes mtoast { 0% { opacity: 0; transform: translateY(8px); } 12%, 84% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+@media (max-width: 760px) {
+  .mdock-card .mcard.size-sm { width: 64px; height: 90px; font-size: 6px; }
+  .mdock-card { margin-top: -46px; }
+  .mfocus-panel, .mincoming { flex-direction: column; left: 12px; right: 92px; max-width: none; }
+  .mfocus-panel { transform: translateY(-50%); }
+  .mincoming.from-me, .mincoming.from-rival { left: 12px; right: 92px; }
+  .mfocus-card .mcard.size-lg { width: 150px; height: 210px; font-size: 10px; }
+  .mnudge { right: 86px; }
+  .mtoast.from-me { right: 86px; }
+}
+
+.training-panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 auto 18px; max-width: 1100px; padding: 16px 18px; border-radius: 18px;
+  background: radial-gradient(120% 140% at 0% 0%, #3a2a5c, #1d1432 60%); border: 1px solid rgba(180,154,230,.4); }
+.training-head { display: flex; flex-direction: column; gap: 4px; max-width: 640px; }
+.training-head b { font-family: var(--display); font-size: 1.25em; color: #e2d4ff; letter-spacing: .04em; }
+.training-head span { color: var(--ink-2); }
+.mdock-me.coach-glow .mdock-label { color: var(--gold-2); text-shadow: 0 0 12px rgba(216,180,106,.9); }
+.mdock-me.coach-glow .mdock-card .mcard { box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(216,180,106,.6); }
+
+/* in a lesson, the coach panel holds the left side: rival cards come in beside it */
+.mincoming.coached.from-rival, .mtoast.coached.from-rival { left: calc(min(330px, 36vw) + 30px); }
+@media (orientation: portrait), (max-width: 820px) {
+  /* the coach sits at the bottom here: keep the left edge, stay above it and clear of the docked hand */
+  .mincoming.coached.from-rival { left: 12px; top: 33%; max-width: calc(100vw - 120px); }
+  .mtoast.coached.from-rival { left: 12px; top: 30%; }
+}
+.sheet.training-offer { max-width: 520px; padding: 22px 24px; border-radius: 20px; background: radial-gradient(120% 140% at 0% 0%, #3a2a5c, #1d1432 60%, #140d24); border: 1px solid rgba(180,154,230,.45); box-shadow: 0 30px 80px -20px #000; text-align: center; }

@@ -38,6 +38,25 @@ differs.
 - **Fair information.** Each seat's view (`viewFor`) hides the rival's Mischief
   cards, the pile and the discard. The computer decides from its own view only.
 
+## How it looks and teaches (v0.9.1)
+
+- **Docked hand.** Your Mischief cards stand in a tilted 3D fan at the right edge of
+  the board; your rival's backs sit above it. Nothing covers the middle of the board.
+- **Timing dots.** Each card wears a dot: green (good now), amber (better later),
+  grey (hold it). Tap a card and it lifts out beside the hand with "Play this card
+  now?", who it would touch right now, and a plain reason (`mischiefAdvice` in
+  `packages/engine/src/advice.ts`). Examples: "Takes you into Age II", "Lets you
+  afford Market", "You lead in Prosperity, so it would land on you. Keep it."
+- **Nudge.** At the start of your turn, if a card's moment has come, a small note
+  by the hand says so.
+- **Rival reveals** slide in from the left, beside the card's owner, with "Cancel
+  it?" advice (`cancelAdvice`: Worth it / Maybe / Let it go) and what it costs. To
+  cancel you tap two cards in your docked hand.
+- **Results** show as a small card by the side that played it.
+- **Training.** Academy → "Training: the Mischief deck" (also offered before your
+  first Mischief match): the dots, a perfectly timed reveal, cancelling a rival
+  card, and an Ill Omen, on a stacked deck so it always plays out the same.
+
 ## The 42 cards
 
 12 boons, 8 Ill Omens, 12 for both banks, 6 that humble the leader, 4 that lift

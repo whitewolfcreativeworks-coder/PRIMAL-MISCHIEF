@@ -1,6 +1,6 @@
 import {
   actingPlayer, applyAction, createGame, getCard, viewFor,
-  type Action, type CivId, type GameEvent, type GameState, type PlayerId,
+  type Action, type CivId, type GameEvent, type GameMode, type GameState, type PlayerId,
 } from '@pm/engine';
 
 /*
@@ -15,7 +15,7 @@ export type Highlight =
   | { kind: 'hand'; cardId: string }
   | { kind: 'unit'; cardId: string; owner: 'me' | 'opp' }
   | { kind: 'building'; cardId: string; owner: 'me' | 'opp' }
-  | { kind: 'button'; name: 'endTurn' | 'signature' | 'attackCity' | 'respond' | 'draft' };
+  | { kind: 'button'; name: 'endTurn' | 'signature' | 'attackCity' | 'respond' | 'draft' | 'mischief' };
 
 export interface Step {
   text: string;
@@ -39,6 +39,8 @@ export interface Lesson {
   summary: string;
   setup: (t: TutorApi) => void;
   steps: Step[];
+  /** Rules variant for this lesson (default classic). */
+  mode?: GameMode;
 }
 
 /** Helpers lessons use to build the board and script the opponent. */
@@ -85,7 +87,7 @@ export class TutorialRunner {
   pendingEvents: GameEvent[] = [];
 
   constructor(public lesson: Lesson) {
-    this.state = createGame(7, [{ name: 'You', civ: lesson.civ }, { name: 'Rival', civ: lesson.opponent }], 0).state;
+    this.state = createGame(7, [{ name: 'You', civ: lesson.civ }, { name: 'Rival', civ: lesson.opponent }], 0, { mode: lesson.mode ?? 'classic' }).state;
     // Start from a clean board: lessons place exactly what they need.
     this.api.edit((st) => {
       for (const p of st.players) { p.hand = []; p.buildings = []; p.units = []; p.momentum = 0; p.progress = 0; p.prosperity = 6; p.peek = null; }

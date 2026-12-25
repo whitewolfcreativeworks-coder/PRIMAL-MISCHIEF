@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   actingPlayer, applyAction, chooseAction, CIVS, districtsFor, fallout, createGame, getCard, getCiv, HIDDEN_CARD, incomeOf, progressNeeded,
-  RuleError, RULES, validateData, viewFor, workingBuildings, cityLedger, MISCHIEF_CARDS, type CivId, type GameState, type PlayerId,
+  RuleError, RULES, validateData, viewFor, workingBuildings, cityLedger, MISCHIEF_CARDS, mischiefAdvice, cancelAdvice, type CivId, type GameState, type PlayerId,
 } from '../src/index';
 import { playOut } from './simulate';
 
@@ -713,4 +713,30 @@ describe('Mischief deck', () => {
     }
     expect(JSON.stringify(playOut(5, 'kush', 'norse', 'normal', 0, 'mischief'))).toEqual(JSON.stringify(playOut(5, 'kush', 'norse', 'normal', 0, 'mischief')));
   }, 120_000);
+});
+
+describe('Mischief advice', () => {
+  const base = () => { const st = createGame(42, [{ name: 'Ana', civ: 'kush' }, { name: 'Bo', civ: 'sumer' }], 0, { mode: 'mischief' }).state; st.pending = null; st.phase = 'main'; return st; };
+  it('says when a leader card would hit you or your rival', () => {
+    const st = base();
+    st.players[0].prosperity = 9; st.players[1].prosperity = 3;
+    expect(mischiefAdvice(st, 0, 'M35').verdict).toBe('hold'); // Bandit Raid: you are richer
+    st.players[1].prosperity = 12;
+    expect(mischiefAdvice(st, 0, 'M35').verdict).toBe('good');
+  });
+  it('spots a Progress card that completes an Age', () => {
+    const st = base();
+    st.players[0].progress = progressNeeded(1) - 2;
+    const a = mischiefAdvice(st, 0, 'M03');
+    expect(a.verdict).toBe('good');
+    expect(a.headline).toMatch(/Age II/);
+  });
+  it('advises on cancelling only when it is your decision', () => {
+    const st = base();
+    st.players[0].reserve = [{ uid: 'a', cardId: 'M01' }, { uid: 'b', cardId: 'M22' }, { uid: 'c', cardId: 'M25' }];
+    st.phase = 'response';
+    st.pending = { kind: 'mischief', revealer: 1, card: { uid: 'x', cardId: 'M16' }, decider: 0, targets: [0], omen: false, resume: 'main' };
+    expect(cancelAdvice(st, 0)?.verdict).toBe('good');
+    expect(cancelAdvice(st, 1)).toBeNull();
+  });
 });

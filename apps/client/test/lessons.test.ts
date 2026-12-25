@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LESSONS } from '../src/game/lessons';
 import { LAYER_LESSONS } from '../src/game/lessons2';
+import { MISCHIEF_LESSONS } from '../src/game/lessons3';
 import { TutorialRunner } from '../src/game/tutorial';
 import { CIVS } from '@pm/engine';
 
@@ -11,7 +12,7 @@ describe('Academy lessons', () => {
   it('has Build, Army and Mischief lessons for every civilization', () => {
     for (const c of CIVS) for (const layer of ['build', 'army', 'mischief']) expect(LAYER_LESSONS.some((l) => l.id === `${c.id}-${layer}`)).toBe(true);
   });
-  for (const lesson of [...LESSONS, ...LAYER_LESSONS]) {
+  for (const lesson of [...LESSONS, ...LAYER_LESSONS, ...MISCHIEF_LESSONS]) {
     it(`${lesson.id}: every step can be completed with its solution`, () => {
       const r = new TutorialRunner(lesson);
       const errors: string[] = [];

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultServerUrl, LocalMatch, OnlineMatch, savedRoom, TutorialMatch, type AnyMatch } from './game/match';
 import { LESSONS } from './game/lessons';
 import { LAYER_LESSONS } from './game/lessons2';
+import { MISCHIEF_LESSONS } from './game/lessons3';
 import type { Lesson } from './game/tutorial';
 import { Board } from './ui/Board';
 import { Gallery } from './ui/Gallery';
@@ -102,12 +103,12 @@ export function App() {
         onRematch={match instanceof LocalMatch && lastLocal.current ? () => startLocal(lastLocal.current!) : undefined} />;
     }
   } else if (screen === 'local') {
-    body = <LocalSetup civ={civ} setCiv={setCiv} onBack={() => setScreen('title')} onStart={startLocal} onDeck={(c) => openDeck(c, 'local')} />;
+    body = <LocalSetup civ={civ} setCiv={setCiv} onBack={() => setScreen('title')} onStart={startLocal} onDeck={(c) => openDeck(c, 'local')} onTraining={() => startLesson(MISCHIEF_LESSONS[0])} />;
   } else if (screen === 'online') {
     body = <Lobby civ={civ} setCiv={setCiv} onBack={() => setScreen('title')} onDeck={(c) => openDeck(c, 'online')} initialCode={inviteCode}
       onCreate={() => startOnline('create')} onJoin={(code) => startOnline('join', code)} serverUrl={serverUrl} setServerUrl={setServerUrl} />;
   } else if (screen === 'academy') {
-    body = <Academy lessons={[...LESSONS, ...LAYER_LESSONS]} onStart={startLesson} onBack={() => setScreen('title')} />;
+    body = <Academy lessons={[...LESSONS, ...LAYER_LESSONS]} training={MISCHIEF_LESSONS} onStart={startLesson} onBack={() => setScreen('title')} />;
   } else if (screen === 'gallery') {
     body = <Gallery onBack={() => setScreen('title')} initialCiv={(params.get('theater') as CivId) || civ || undefined} />;
   } else if (screen === 'deck') {

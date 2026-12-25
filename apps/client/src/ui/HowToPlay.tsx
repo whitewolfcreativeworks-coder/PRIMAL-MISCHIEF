@@ -58,7 +58,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
           </section>
           <section>
             <h4><Icon name="shadow" /> The Mischief deck (Mischief mode)</h4>
-            <p>Both players share a deck of 42 event cards. At the start of your turn you draw one, face down, and you may hold three; you see your own, your rival sees only how many. Once per turn, reveal one for free: windfalls for you, troubles for both banks, blows against whoever is ahead, help for whoever is behind. Your rival can cancel it by throwing away two of their own, and you can do the same to theirs. <b>Ill Omens</b> go off the moment you draw one; throw away two other cards to avert it. Hold three and you draw nothing, so no Omen can find you.</p>
+            <p>Both players share a deck of 42 event cards. At the start of your turn you draw one, face down, and you may hold three; you see your own, your rival sees only how many. Once per turn, reveal one for free: windfalls for you, troubles for both banks, blows against whoever is ahead, help for whoever is behind. Your rival can cancel it by throwing away two of their own, and you can do the same to theirs. <b>Ill Omens</b> go off the moment you draw one; throw away two other cards to avert it. Hold three and you draw nothing, so no Omen can find you. Your Mischief cards sit at the right edge of the board: a green dot means now is a good moment, amber means better later, grey means hold it. Tap a card to read why. The Academy has a short lesson.</p>
           </section>
           <section>
             <h4><Icon name="trap" /> Hidden traps</h4>

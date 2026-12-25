@@ -1,6 +1,6 @@
 import {
   actingPlayer, ageName, availableBlockers, canPlayCard, costOf, draftNeeded, getCard, getCiv, HIDDEN_CARD, incomeOf, isWorking,
-  canDeploy, districtsFor, fallout, revealable, maxIntegrity, musterable, other, playableReactions, previewPlay, progressNeeded, readyAttackers, roleOf, ROLE_LABEL, roleText, RULES, trapText, tuckSpots, unitMaxHp, unitStr, workingBuildings, cityLedger, beatsAny,
+  canDeploy, districtsFor, fallout, maxIntegrity, musterable, other, playableReactions, previewPlay, progressNeeded, readyAttackers, roleOf, ROLE_LABEL, roleText, RULES, trapText, tuckSpots, unitMaxHp, unitStr, workingBuildings, cityLedger, beatsAny,
   type BuildingInst, type GameEvent, type GameState, type PlayerId, type PlayerState, type UnitInst,
 } from '@pm/engine';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
@@ -14,7 +14,7 @@ import { CardBack, CardFace, paletteFor } from './Card';
 import { HowToPlay } from './HowToPlay';
 import { FAMILY_LABEL, Icon, ROMAN } from './icons';
 import { Inspector } from './Inspector';
-import { MischiefFlash, MischiefHand, MischiefPrompt, MischiefTray, RivalMischief, type MischiefFlashData } from './Mischief';
+import { MischiefLayer, type MischiefFlashData } from './Mischief';
 
 type Fx = Record<string, string>;
 interface Ghost { key: string; owner: PlayerId; cardId: string; kind: 'building' | 'unit' }
@@ -50,8 +50,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
   const [shake, setShake] = useState<PlayerId | null>(null);
   const [draftCiv, setDraftCiv] = useState(3);
   const [discards, setDiscards] = useState<string[]>([]);
-  /** Mischief mode: your Mischief cards sheet, and the card that just resolved or was cancelled. */
-  const [showMischief, setShowMischief] = useState(false);
+  /** Mischief mode: the card that just resolved or was cancelled. */
   const [mflash, setMflash] = useState<MischiefFlashData | null>(null);
   const mischiefBusy = useRef(false);
   const counter = useRef(0);
@@ -325,7 +324,6 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
           </div>
         } />
 
-      {view.mode === 'mischief' && <RivalMischief count={(O.reserve ?? []).length} />}
       <div className="opp-hand" aria-label={`${O.name} holds ${O.hand.length} cards`}>
         {O.hand.map((c, i) => c.cardId === HIDDEN_CARD
           ? <CardBack key={c.uid} civ={O.civ} style={{ '--i': i, '--n': O.hand.length } as CSSProperties} />
@@ -345,7 +343,6 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
           <div className="water" aria-hidden />
           <div className="river-bar">
             <div className={`status ${responding ? 'alert' : ''}`}>{status}</div>
-            {view.mode === 'mischief' && <MischiefTray view={view} me={me} canReveal={revealable(view, me).length > 0} onOpen={() => { setShowMischief(true); play('tap'); }} />}
             <div className="mid-actions">
               {myMain && attackers.length > 0 && (
                 <>
@@ -420,15 +417,7 @@ export function Board({ match, onExit, onRematch, pace }: { match: AnyMatch; onE
           onDraft={doDraft} glow={glowBtn('draft')} />
       )}
 
-      {pending?.kind === 'mischief' && (
-        <MischiefPrompt key={pendingKey} view={view} me={me} onPass={() => send({ type: 'respond', blockerUids: [] })} onCancel={(uids) => send({ type: 'respond', blockerUids: [], cancelUids: uids })} />
-      )}
-      {mflash && !pending && <MischiefFlash flash={mflash} view={view} me={me} />}
-      {showMischief && view.mode === 'mischief' && (
-        <Sheet onClose={() => setShowMischief(false)} wide>
-          <MischiefHand view={view} me={me} revealable={revealable(view, me)} onReveal={(uid) => { send({ type: 'reveal', uid }); setShowMischief(false); }} onClose={() => setShowMischief(false)} />
-        </Sheet>
-      )}
+      {view.mode === 'mischief' && <MischiefLayer view={view} me={me} send={send} flash={mflash} myMain={myMain} glow={glowBtn('mischief')} coached={!!coach} />}
 
       {responding && pending && pending.kind !== 'mischief' && (
         <ResponsePanel glow={glowBtn('respond')} view={view} me={me} blockers={blockers} reaction={reaction} muster={muster} onRespond={respond} onClearReaction={() => setReaction(null)} onClearMuster={() => setMuster(null)} />

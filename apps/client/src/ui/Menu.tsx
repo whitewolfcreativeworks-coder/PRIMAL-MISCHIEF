@@ -84,10 +84,14 @@ export function CivSelect({ title, chosen, onChoose, onBack, onDeck, children }:
 
 // ---------------------------------------------------------------- match setup vs AI
 
-export function LocalSetup({ civ, setCiv, onBack, onStart, onDeck }: {
+export function LocalSetup({ civ, setCiv, onBack, onStart, onDeck, onTraining }: {
   civ: CivId | null; setCiv: (c: CivId) => void; onBack: () => void; onDeck: (c: CivId) => void;
   onStart: (opts: { aiCiv: CivId | 'random'; difficulty: Difficulty; mode: GameMode }) => void;
+  /** Offered before a first Mischief match. */
+  onTraining?: () => void;
 }) {
+  const [offer, setOffer] = useState(false);
+  const trained = () => { try { return JSON.parse(localStorage.getItem('pm.lessonsDone') ?? '[]').includes('training-mischief-deck') || localStorage.getItem('pm.skipMischiefTraining') === '1'; } catch { return true; } };
   const [mode, setMode] = useState<GameMode>(() => { try { return (localStorage.getItem('pm.mode') as GameMode) || 'mischief'; } catch { return 'mischief'; } });
   const [aiCiv, setAiCiv] = useState<CivId | 'random'>('random');
   const [difficulty, setDifficulty] = useState<Difficulty>(() => { try { return (localStorage.getItem('pm.difficulty') as Difficulty) || 'normal'; } catch { return 'normal'; } });
@@ -112,8 +116,20 @@ export function LocalSetup({ civ, setCiv, onBack, onStart, onDeck }: {
               onClick={() => { setMode(m); try { localStorage.setItem('pm.mode', m); } catch { /* storage unavailable */ } }}>{label}</button>
           ))}
         </div>
-        <button className="btn primary big" disabled={!civ} onClick={() => onStart({ aiCiv, difficulty, mode })}>Begin</button>
+        <button className="btn primary big" disabled={!civ} onClick={() => (mode === 'mischief' && onTraining && !trained() ? setOffer(true) : onStart({ aiCiv, difficulty, mode }))}>Begin</button>
       </div>
+      {offer && (
+        <div className="sheet-backdrop" onClick={() => setOffer(false)}>
+          <div className="sheet training-offer" onClick={(e) => e.stopPropagation()}>
+            <h3 className="sheet-title">New to the Mischief deck?</h3>
+            <p className="sheet-sub">A three-minute lesson walks you through it: when a Mischief card is worth playing, how to cancel your rival’s, and what an Ill Omen does.</p>
+            <div className="sheet-actions">
+              <button className="btn ghost big" onClick={() => { try { localStorage.setItem('pm.skipMischiefTraining', '1'); } catch { /* storage unavailable */ } setOffer(false); onStart({ aiCiv, difficulty, mode }); }}>Play now</button>
+              <button className="btn primary big" onClick={() => { setOffer(false); onTraining!(); }}>Take the lesson</button>
+            </div>
+          </div>
+        </div>
+      )}
       <p className="mode-note">{mode === 'mischief'
         ? 'Mischief: a shared deck of 42 event cards. Draw one each turn, reveal one per turn, cancel your rival’s by throwing away two of yours. Beware Ill Omens.'
         : 'Classic: the game without the Mischief deck.'}</p>
@@ -222,7 +238,7 @@ export function WaitingRoom({ code, onCancel }: { code: string; onCancel: () => 
 
 // ---------------------------------------------------------------- academy
 
-export function Academy({ lessons, onStart, onBack }: { lessons: Lesson[]; onStart: (l: Lesson) => void; onBack: () => void }) {
+export function Academy({ lessons, training = [], onStart, onBack }: { lessons: Lesson[]; training?: Lesson[]; onStart: (l: Lesson) => void; onBack: () => void }) {
   const done = (() => { try { return new Set<string>(JSON.parse(localStorage.getItem('pm.lessonsDone') ?? '[]')); } catch { return new Set<string>(); } })();
   const isDone = (l: Lesson) => done.has(l.id) || (!/-(build|army|mischief)$/.test(l.id) && done.has(l.civ));
   const LAYER: Record<string, string> = { build: 'Build: food, people and work', army: 'Army: who beats whom', mischief: 'Mischief: traps and probes' };
@@ -234,6 +250,14 @@ export function Academy({ lessons, onStart, onBack }: { lessons: Lesson[]; onSta
         <span />
       </header>
       <p className="academy-intro">Four short lessons per civilization, about three minutes each: its own strengths first, then the three layers of the game. How to build a city, how to pick an army, and how to set traps and probe for them.</p>
+      {training.length > 0 && (
+        <div className="training-panel">
+          <div className="training-head"><b>Training: the Mischief deck</b><span>New in this edition. Learn when to play a Mischief card, how to cancel your rival’s, and what an Ill Omen does. About three minutes.</span></div>
+          {training.map((l) => (
+            <button key={l.id} className={`btn ${done.has(l.id) ? 'ghost' : 'primary'} big`} onClick={() => onStart(l)}>{done.has(l.id) ? `✓ ${l.title}: play again` : `Start: ${l.title}`}</button>
+          ))}
+        </div>
+      )}
       <div className="civ-grid">
         {CIVS.map((c) => {
           const own = lessons.filter((x) => x.civ === c.id);
